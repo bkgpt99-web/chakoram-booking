@@ -31,7 +31,7 @@ test('name-only OTA entry reserves selected closed rooms and calendar displays a
 test('editing moves nights atomically, preserves money and rejects stale overwrites',async()=>{
  let b=await ownerRpc(input(5));const original=b;
  await rpc('admin_sync',{id:b.id,synced:true});b=await rpc('get_booking',{id:b.id});
- b=await ownerRpc(edit(b,{guest_name:'Updated Guest Name',room_ids:['D2'],check_in:date(6),check_out:date(8),source:'Agoda'}));
+ b=await ownerRpc(edit(b,{guest_name:'Updated Guest Name',room_ids:['D2'],check_in:date(6),check_out:date(8),source:'phone'}));
  assert.equal(b.total_paise,original.total_paise);assert.equal(b.deposit_paise,original.deposit_paise);assert.equal(b.synced_to_cm,false);
  const dashboard=await rpc('admin_dashboard',{start:date(5)});
  assert.equal(dashboard.calendar.find(c=>c.room_id==='D1'&&c.date===date(5)).booking,null);
@@ -123,7 +123,7 @@ test('month calendar includes every day in short, long and leap-year months',asy
 test('one name-only entry reserves all six rooms at their own seasonal and base rates',async()=>{
  await rpc('admin_rates',{room_type:'deluxe',start:date(70),end:date(70),rate_paise:400000});
  await rpc('admin_rates',{room_type:'premium',start:date(70),end:date(70),rate_paise:500000});
- const request=input(70,{room_ids:allRooms,source:'Booking.com'});
+ const request=input(70,{room_ids:allRooms,source:'Direct'});
  const b=await ownerRpc(request);
  assert.deepEqual(b.room_ids,allRooms);assert.equal(b.room_type,null);assert.equal(b.guests,null);
  assert.equal(b.total_paise,4480000);assert.equal(b.deposit_paise,4480000);assert.equal(b.paid_paise,0);

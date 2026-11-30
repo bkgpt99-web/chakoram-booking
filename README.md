@@ -152,7 +152,7 @@ In Owner sign-in, choose **Add direct / OTA booking** on the calendar or Reserva
 
 Owner entries can use nights already marked closed, so an OTA block can be recorded as a named reservation without first reopening it. Confirm the closed block belongs to this guest. Existing reservations and active payment holds cannot overlap. Moving or cancelling a reservation releases only its reservation allocation; manually closed nights stay closed.
 
-This does not charge a guest or record an OTA receipt. New owner entries display the website tariff for reference. Editing preserves existing prices, payment IDs, refund totals and agreed policy; handle additional charges/refunds separately. Yanolja updates remain manual. Changes to a reservation that was marked updated create a new CM task.
+This does not charge a guest or record an OTA receipt. New owner entries display the website tariff for reference. Editing preserves existing prices, payment IDs, refund totals and agreed policy; handle additional charges/refunds separately. Direct and website Yanolja updates remain manual. OTA reservations already sync through the owner's eZee integration and are exempt from CM tasks, including changes and cancellations.
 
 The owner-only API validates the signed-in owner and same-origin requests. The new database function uses SECURITY INVOKER, permits only the service role, and shares the checkout inventory lock. An edit revision prevents an older browser window overwriting a newer booking. Retrying a new entry with the same request key does not duplicate it.
 
@@ -298,3 +298,13 @@ This update needs no new database migration or environment variable. It does not
 ### Dashboard date shortcuts
 
 The dashboard offers **Last month**, **This month**, **Current financial year** and **Last financial year** buttons, alongside the future-date shortcuts. Each fills both dates and refreshes the report immediately. Financial years run from 1 April to 31 March, determined using India's current date. For example, on 27 November 2026, Current financial year selects 1 April 2026–31 March 2027; Last financial year selects 1 April 2025–31 March 2026. The selected Booked/Actual view is preserved; Actual reports still stop at yesterday. Custom date entry remains available. No database or environment changes are needed.
+
+## OTA channel-manager reminder exemption — 29 November 2026
+
+OTA reservations are already integrated with the owner's eZee / Yanolja channel manager. Booking.com, Agoda, Airbnb, Expedia / Hotels.com, MakeMyTrip / Goibibo and Other OTA therefore never create a manual CM task, including when entered, edited or cancelled in the owner desk. Direct, guest website, phone / WhatsApp, walk-in and Other bookings retain manual CM reminders.
+
+The owner desk excludes OTA entries from **CM update needed**, shows **Handled by OTA / eZee integration**, and hides the manual CM button. Booking-wall reminders, payment reminders, availability and KPI booking sources are unchanged. Correcting a direct entry to an OTA clears its CM task and any claimed send; correcting an OTA to direct creates a new CM task.
+
+Migration `supabase/migrations/20261129150357_owner_ota_cm_exemption.sql` was applied to the existing Chakoram booking database on 29 November 2026. No SQL setup step or new environment variable is needed for this property. For other installations, apply it after the prior migrations; do not run older push migrations afterwards. The legacy `synced_to_cm` flag represents the absence of a manual CM task for OTA entries, not a live check of eZee.
+
+Validation: 106 automated tests passed and the Netlify build check passed. Browser checks confirmed the OTA description and absence of its CM button, the direct-only CM filter, and the retained direct booking CM control. Production verification preserved all 38 booking records, booking details and financial amounts, 2,574 room-night records, and booking-wall task data; existing security advisories were unchanged. No test bookings or test notifications were sent to production.

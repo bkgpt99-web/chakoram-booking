@@ -54,9 +54,9 @@ test('only a verified capture queues a website alert; replay does not duplicate 
  await capture(b);assert.equal((await row(b.id)).revision,1);
 });
 
-test('direct and OTA manual bookings are distinguished, and cancellation creates a new pending version',async()=>{
+test('only direct manual bookings need CM updates, and direct cancellation creates a new pending version',async()=>{
  const b=await booking('manual',{source:'phone'}),ota=await booking('manual',{source:'OTA'});
- assert.equal((await row(b.id)).kind,'manual');assert.equal((await row(ota.id)).kind,'external');
+ assert.equal((await row(b.id)).kind,'manual');assert.equal(await row(ota.id),undefined);assert.equal(ota.synced_to_cm,true);
  await push.handle('ack','POST',{booking_id:b.id,revision:b.cm_revision},user);
  const cancelled=await rpc('admin_cancel',{id:b.id});
  assert.equal(cancelled.cm_revision,2);assert.equal(cancelled.synced_to_cm,false);
@@ -167,6 +167,7 @@ test('subscription validation blocks arbitrary network destinations and malforme
 test('migration can be rerun without rotating keys or losing pending tasks; anonymous access is denied',async()=>{
  const d=await device();const b=await booking('manual');const key=(await pushRpc('credentials')).private_key;
  await db.exec(await readFile(new URL('../database/migrations/002_owner_push.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261129150357_owner_ota_cm_exemption.sql',import.meta.url),'utf8'));
  assert.equal((await pushRpc('credentials')).private_key,key);assert.equal((await row(b.id)).revision,1);
  assert.equal((await push.handle('status','GET',{},user)).subscriptions[0].id,d.id);
  await db.exec('set role anon');

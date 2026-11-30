@@ -73,3 +73,9 @@ export function bookingSourceLabel(source){
   'Booking.com':'Booking.com',Agoda:'Agoda',Airbnb:'Airbnb',Expedia:'Expedia / Hotels.com',
   'MMT/Goibibo':'MakeMyTrip / Goibibo',OTA:'Other OTA',Other:'Other'})[source]||source||'Source not entered';
 }
+
+const otaSources=new Set(['Booking.com','Agoda','Airbnb','Expedia','MMT/Goibibo','OTA']);
+export function isOtaBookingSource(source){return otaSources.has(source);}
+export function cmUpdatePending(booking){
+ return !isOtaBookingSource(booking.source)&&!booking.synced_to_cm&&['confirmed','cancelled','payment_review'].includes(booking.status);
+}

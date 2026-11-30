@@ -10,6 +10,7 @@ const noConfig = () => new AppError('Phone alerts need the one-time database upd
 export function pushDatabaseError(data) {
   if (['PGRST202', '42883', '42P01', '42703'].includes(data.code)) return noConfig();
   const messages = {
+    PUSH_CM_NOT_REQUIRED: 'This OTA booking is handled by your eZee integration. No manual channel-manager update is needed.',
     PUSH_STALE: 'This booking changed. Refresh and review the latest Yanolja update before marking it done.',
     PUSH_DEVICE_LIMIT: 'Five devices already receive alerts. Remove an old device before adding another.',
     PUSH_KEY_CHANGED: 'Notification settings changed. Disable and enable alerts on this device again.',

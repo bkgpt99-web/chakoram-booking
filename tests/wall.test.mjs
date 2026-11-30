@@ -23,7 +23,7 @@ async function device(name='one'){
  return push.handle('subscribe','POST',{public_key:keys.public_key,label:name,subscription:{endpoint:`https://fcm.googleapis.com/fcm/send/${name}`,keys:{p256dh:ecdh.getPublicKey().toString('base64url'),auth:randomBytes(16).toString('base64url')}}},user);
 }
 test('wall and Yanolja acknowledgements are independent in both directions',async()=>{
- let b=await s.ownerRpc(input());const task=await row(b.id);assert.equal(task.pending,true);
+ let b=await s.ownerRpc(input({source:'Direct'}));const task=await row(b.id);assert.equal(task.pending,true);
  await s.pushRpc('ack',{booking_id:b.id,revision:b.cm_revision,synced:true,owner_email:email});
  assert.equal((await row(b.id)).pending,true);await ack(task);assert.equal((await row(b.id)).pending,false);assert.equal((await raw(b.id)).synced_to_cm,true);
  await s.pushRpc('ack',{booking_id:b.id,revision:b.cm_revision,synced:false,owner_email:email});assert.equal((await row(b.id)).pending,false);
@@ -48,7 +48,7 @@ test('wall tasks have their own snooze, repeat interval and revision leases',asy
  const changed=await edit(await raw(b.id),{guest_name:'CHANGED AGAIN'});assert.equal((await row(changed.id)).pending,true);assert.equal((await s.wallRpc('current',task)).current,false);
 });
 test('wall reminders send after CM completion, retry only failed devices, and stop after wall acknowledgement',async()=>{
- const b=await s.ownerRpc(input());await device('one');await device('two');await s.pushRpc('ack',{booking_id:b.id,revision:b.cm_revision,synced:true,owner_email:email});
+ const b=await s.ownerRpc(input({source:'Direct'}));await device('one');await device('two');await s.pushRpc('ack',{booking_id:b.id,revision:b.cm_revision,synced:true,owner_email:email});
  const sent=[];let fail=true;push=createPushService(env,s.pushRpc,{wallRpc:s.wallRpc,send:async(sub,payload)=>{const p=JSON.parse(payload);assert.equal(p.kind,'wall');assert.match(p.body,/SAMPLE WALL GUEST/);sent.push(sub.endpoint);if(fail&&sub.endpoint.endsWith('/two'))throw new Error('Sample failure');}});
  assert.equal((await push.drain()).wall_reminders,1);assert.equal(sent.length,2);
  await db.exec("update ch_wall_tasks set next_send_at=now()-interval '1 second'");fail=false;await push.drain();assert.equal(sent.length,3);assert.ok(sent.at(-1).endsWith('/two'));

@@ -1,10 +1,10 @@
 # Enable owner phone alerts
 
-This adds alerts to the existing Chakoram booking engine. Yanolja updates remain manual. No Yanolja API, paid messaging account, SMS package or app-store subscription is required.
+This adds alerts to the existing Chakoram booking engine. Direct and website bookings require manual eZee / Yanolja updates. OTA bookings are already integrated with the owner's channel manager and do not need CM tasks. Booking-wall and payment reminders still apply to OTA reservations. No new Yanolja API, paid messaging account, SMS package or app-store subscription is required.
 
 ## Activate on the existing booking site
 
-1. In the **existing booking Supabase project**, open SQL Editor and run [002_owner_push.sql](../database/migrations/002_owner_push.sql). It is additive and safe to rerun. Do not run the original setup script to upgrade an existing installation.
+1. In the **existing booking Supabase project**, run database migrations in order. For installations already using owner alerts, apply [20261129150357_owner_ota_cm_exemption.sql](../supabase/migrations/20261129150357_owner_ota_cm_exemption.sql). It safely retires old OTA CM tasks and can be rerun. Do not rerun the original setup script or an older push migration after this update.
 2. Merge/deploy the complete feature branch through the existing Netlify Git integration. Wait for the production deploy to succeed. In Netlify → Functions, confirm **push-alerts** has a Scheduled badge and a next run time. Its schedule is every five minutes.
 3. On your phone, open the published booking site's **/admin** page and sign in with the owner account. On iPhone/iPad (iOS/iPadOS 16.4 or later), first use **Share → Add to Home Screen**, then open the installed Chakoram app. On Android, use Chrome; adding the page to the home screen is optional.
 4. Tap **Enable phone alerts**, then **Allow** in the phone's permission prompt. Tap **Send test** and confirm a notification appears. Test with the app closed as well as open.
@@ -12,7 +12,7 @@ This adds alerts to the existing Chakoram booking engine. Yanolja updates remain
 
 No new environment variables are needed. The existing `ADMIN_EMAIL`, `SITE_URL`, Supabase service-role key and rate-limit secret must already be correct and available to Netlify Functions. `SITE_URL` must match the exact HTTPS origin opened on the phone. Notification signing keys are generated once by the server on first enable, stored in a protected database table and reused across deployments. Never place the private key in frontend code or public environment variables.
 
-New installations: run `database/setup.sql`, then this migration, then follow the main README's account and payment setup.
+New installations: run `database/setup.sql`, `database/migrations/002_owner_push.sql`, then the timestamped `supabase/migrations` in order. Follow the main README's account and payment setup.
 
 ## What you will see
 
@@ -20,12 +20,14 @@ New installations: run `database/setup.sql`, then this migration, then follow th
 | --- | --- |
 | Captured website payment | New website booking; update the relevant nights in Yanolja |
 | Phone / walk-in reservation | Direct booking; review Yanolja availability |
-| OTA reservation manually recorded here | Check Yanolja first; the OTA may already have reduced its availability |
-| Confirmed reservation cancelled | Cancellation; review released nights in Yanolja and refunds separately |
+| OTA reservation recorded, changed or cancelled here | No CM task; keep the separate booking-wall and applicable payment reminders |
+| Direct / website reservation cancelled | Cancellation; review released nights in Yanolja and refunds separately |
 | Late or conflicting payment; full refund needing review | Review reservation/payment before altering availability |
-| Dates or rooms changed through the backend | Updated task preserving previous pending room/date allocations |
+| Direct / website dates or rooms changed | Updated CM task preserving previous pending room/date allocations |
 
-The owner booking form now supports edits to confirmed stays. Its room/date changes use these existing triggers to record the previous allocation and require a fresh CM update. Expired unpaid holds do not generate booking alerts. Previously unsynced current/future reservations also appear when the migration runs.
+The owner booking form supports edits to confirmed stays. Direct / website room/date changes require a fresh CM update. Booking.com, Agoda, Airbnb, Expedia / Hotels.com, MakeMyTrip / Goibibo and Other OTA are exempt from CM tasks. Changing an entry from direct to OTA clears its pending CM task; changing it back to direct creates a new task. Source, financial data and wall tasks are preserved. Expired unpaid holds do not generate booking alerts.
+
+The legacy `synced_to_cm=true` flag means no manual CM task is pending for an OTA reservation; it is not an API verification of eZee inventory. The owner desk labels these stays “Handled by OTA / eZee integration” and hides the manual CM toggle. Direct reservations still record the owner and time when manually acknowledged.
 
 A notification opens the relevant reservation, requesting sign-in if needed. Check and update Yanolja manually, then tap **Yanolja updated** on the task or **Mark CM updated** in the reservation. This records the owner, time and booking revision. If a booking changes while you are reviewing it, the old completion action is rejected so the latest change cannot be silently cleared. Dismissing or tapping a notification never completes the task.
 
