@@ -13,7 +13,8 @@ const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg'
 const portIndex=process.argv.indexOf('--port');
 const port=Number(portIndex>=0?process.argv[portIndex+1]:process.env.PORT||8787);
 http.createServer(async(req,res)=>{try{
- const url=new URL(req.url,`http://127.0.0.1:${port}`);
+ // The sample desk can be served through a local preview proxy with a different public port.
+ const url=new URL(req.url,process.env.CHAKORAM_PREVIEW_ORIGIN||`http://127.0.0.1:${port}`);
  if(url.pathname.startsWith('/api/')){
   const chunks=[];for await(const c of req)chunks.push(c);
   const request=new Request(url,{method:req.method,headers:req.headers,...(['GET','HEAD'].includes(req.method)?{}:{body:Buffer.concat(chunks)})});

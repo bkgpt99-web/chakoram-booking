@@ -1,6 +1,6 @@
 import {bookingSourceLabel} from './booking-tools.js?v=sources-20261127';
 import {$,esc,money,today,plusDays,dateLabel,api,message,busy} from './common.js';
-import {attachKpiCapture} from './kpi-capture.js?v=kpi-20261127';
+import {attachKpiCapture} from './kpi-capture.js?v=discount-20261215';
 const fmt=(n,d=1)=>n===null||n===undefined?'—':Number(n).toLocaleString('en-IN',{maximumFractionDigits:d});
 const cash=n=>n==null?'—':money(n);
 const pct=n=>n==null?'—':`${fmt(n)}%`;
@@ -29,6 +29,7 @@ export function createOwnerKpi({onError,onChange,openBooking,openPayments}){
    ['Cancellations',`${c.cancelled} · ${pct(c.cancellation_percent)}`,`From ${c.arrival_cohort} reservations due to arrive in this period`],
    ['No-shows',`${c.no_shows} · ${pct(c.no_show_percent)}`,'Only reservations explicitly marked no-show'],
    ['Received for selected stays',cash(c.received_paise),'Whole-stay receipts, net of recorded gateway refunds'],
+   ['Discounts on selected stays',cash(c.discount_paise),'Whole-stay discounts, excluded from receipts'],
    ['Balance on selected stays',cash(c.balance_paise),`${c.unpriced} stays need a sale amount · whole-stay balance`],
    ['Distribution costs',cash(c.distribution_cost_paise),'Recorded commission and gateway fees'],
    ['Operating expenses entered',cash(c.expenses_paise),'Service-period share of entered operating costs'],
@@ -82,7 +83,7 @@ export function createOwnerKpi({onError,onChange,openBooking,openPayments}){
  $('kpi-review-form').elements.month.onchange=reviewMonth;
  $('kpi-review-form').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{try{const f=e.target.elements;await api('/admin/kpi/review',{month:f.month.value+'-01',bookings_complete:f.bookings_complete.checked,costs_complete:f.costs_complete.checked});await refresh();message('kpi-message','Month review saved.','success');}catch(err){failure('kpi-message',err);}});};
  $('kpi-export').onclick=()=>{if(!report)return;const rows=[['Chakoram management performance',report.range.mode],['Period',report.current.start,report.current.end],['Previous period',report.previous.start,report.previous.end],['Review',report.current.reviewed?'Reviewed':'Provisional'],['Metric','Current','Previous']];
-  const exportMetrics=[...metrics,['received_paise','Whole-stay received','money'],['balance_paise','Whole-stay balance','money'],['expenses_paise','Operating expenses entered','money'],['distribution_cost_paise','Distribution costs','money'],['operating_result_paise','Operating result (provisional if incomplete)','money'],['missing_revenue','Stays missing revenue','number'],['unverified_stays','Unverified past/current stays','number']];
+  const exportMetrics=[...metrics,['received_paise','Whole-stay received','money'],['discount_paise','Whole-stay discounts','money'],['balance_paise','Whole-stay balance','money'],['expenses_paise','Operating expenses entered','money'],['distribution_cost_paise','Distribution costs','money'],['operating_result_paise','Operating result (provisional if incomplete)','money'],['missing_revenue','Stays missing revenue','number'],['unverified_stays','Unverified past/current stays','number']];
   for(const [key,label,type] of exportMetrics)rows.push([label,...[report.current[key],report.previous[key]].map(v=>v==null?'Not available':type==='money'?(v/100).toFixed(2):v)]);
   rows.push([],['Source','Stays','Room nights','Share of room nights percent','Stay income INR']);for(const s of report.current.sources)rows.push([bookingSourceLabel(s.source),s.reservations,s.room_nights,report.current.occupied_room_nights?(s.room_nights*100/report.current.occupied_room_nights).toFixed(2):'',s.revenue_paise===null?'Not available':(s.revenue_paise/100).toFixed(2)]);
   rows.push([],['Date','Available room nights','Paid room nights','Occupied room nights','Room income INR']);for(const d of report.current.series)rows.push([d.date,d.available,d.sold,d.occupied,d.room_revenue_paise===null?'Not available':(d.room_revenue_paise/100).toFixed(2)]);

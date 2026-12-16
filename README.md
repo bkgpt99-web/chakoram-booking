@@ -188,6 +188,20 @@ revisions are validated on the server; retries cannot create duplicate receipts.
 Razorpay capture/refund fields remain authoritative and unchanged by owner receipts.
 Website payments are counted automatically. Never enter the same gateway receipt twice.
 
+### Payment discounts
+
+After the KPI and OTA migrations, apply
+`supabase/migrations/20261215002618_owner_payment_discounts.sql` once before deploying
+the updated owner screen and Netlify function. No new keys are needed.
+
+Open **Payments → Collect payment** (or **Reservations → Payment details**). Enter
+only the amount newly received and the payment method. Leave it blank for an existing
+receipt. Enter a partial discount or tick **Discount remaining balance** and review the
+new balance before saving. One save posts any payment and discount together. No
+money moves through Razorpay. A settled stay leaves pending collections and remains
+available in Reservations. Use **Correct discount** with a reason to reverse only the
+discount. Review the income and tax split in KPI details after changing a discount.
+
 Payment reminders include guest name and current balance at 9am IST on the day before
 check-in and checkout (normally within the next five-minute scheduler run). Only
 confirmed reservations with a known positive balance qualify. Each event/device has

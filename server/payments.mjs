@@ -4,8 +4,9 @@ export const MAX_PAISE=1000000000;
 export function financeFor(b){
  const sale=b.sale_amount_paise??(!b.owner_entry&&b.source==='website'?b.total_paise:null);
  const gateway=Math.max(0,b.paid_paise-b.refunded_paise),offline=b.offline_received_paise||0,received=gateway+offline;
- return {sale_amount_paise:sale,gateway_received_paise:gateway,offline_received_paise:offline,
-   received_paise:received,balance_paise:sale===null?null:Math.max(0,sale-received),credit_paise:sale===null?0:Math.max(0,received-sale)};
+ const discount=b.discount_paise||0,net=sale===null?null:sale-discount;
+ return {sale_amount_paise:sale,discount_paise:discount,net_sale_paise:net,gateway_received_paise:gateway,offline_received_paise:offline,
+   received_paise:received,balance_paise:sale===null?null:Math.max(0,net-received),credit_paise:sale===null?0:Math.max(0,received-net)};
 }
 export function validatePaymentInput(action,input,ErrorClass){
  const fail=message=>{throw new ErrorClass(message);};
@@ -21,16 +22,21 @@ export function validatePaymentInput(action,input,ErrorClass){
    if(!Number.isSafeInteger(input.sale_amount_paise)||input.sale_amount_paise<0||input.sale_amount_paise>MAX_PAISE)fail('Enter a valid sale amount.');
    return {...clean,sale_amount_paise:input.sale_amount_paise};
  }
- if(action==='receipt'){
+ if(action==='receipt'||action==='discount'){
+   const discount=action==='discount'?input.discount_paise:0;
+   if(action==='receipt'&&Object.hasOwn(input,'discount_paise'))fail('Use the discount option to save a payment with a discount.');
+   if(action==='discount'&&(!Number.isSafeInteger(discount)||discount<=0||discount>MAX_PAISE))fail('Enter a positive discount amount.');
    if(!uuid(input.request_key))fail('Reopen payment details and try again.');
-   if(!Number.isSafeInteger(input.amount_paise)||input.amount_paise<=0||input.amount_paise>MAX_PAISE)fail('Enter a valid amount received.');
-   if(!['cash','upi','bank','ota','other'].includes(input.method))fail('Choose how payment was received.');
+   if(!Number.isSafeInteger(input.amount_paise)||input.amount_paise<0||input.amount_paise+discount<=0||input.amount_paise+discount>MAX_PAISE)fail('Enter a valid amount received.');
+   if(input.amount_paise>0&&!['cash','upi','bank','ota','other'].includes(input.method))fail('Choose how payment was received.');
    if(typeof (input.note??'')!=='string'||(input.note||'').length>300)fail('Keep the payment note within 300 characters.');
-   return {...clean,request_key:input.request_key,amount_paise:input.amount_paise,method:input.method,note:(input.note||'').trim()};
+   return {...clean,request_key:input.request_key,amount_paise:input.amount_paise,
+     ...(input.amount_paise?{method:input.method}:{}),...(discount?{discount_paise:discount}:{}),note:(input.note||'').trim()};
  }
- if(action==='void'){
-   if(!uuid(input.receipt_id)||typeof input.reason!=='string'||input.reason.trim().length<3||input.reason.length>300)fail('Select the receipt and enter a correction reason.');
-   return {...clean,receipt_id:input.receipt_id,reason:input.reason.trim()};
+ if(action==='void'||action==='void_discount'){
+   const field=action==='void_discount'?'discount_id':'receipt_id';
+   if(!uuid(input[field])||typeof input.reason!=='string'||input.reason.trim().length<3||input.reason.length>300)fail('Select the entry and enter a correction reason.');
+   return {...clean,[field]:input[field],reason:input.reason.trim()};
  }
  fail('Unknown payment action.');
 }

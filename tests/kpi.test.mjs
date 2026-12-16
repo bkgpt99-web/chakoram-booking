@@ -68,6 +68,17 @@ test('owner capture is atomic, validated, revision guarded and retry-safe',async
  assert.equal((await db.query('select count(*)::int n from ch_bookings')).rows[0].n,1);
  await assert.rejects(()=>s.kpiRpc('booking',{id:b.id,revision:b.owner_revision-1,kpi:dataKpi(),guests:4,meal_plan:'cp'}),{code:'OWNER_STALE'});
 });
+test('discounts lower balances and require a new income split based on the discounted sale',async()=>{
+ const b=await s.ownerRpc(input({kpi:dataKpi()}));
+ const {booking}=await s.financeRpc('discount',{id:b.id,revision:b.owner_revision,request_key:randomUUID(),amount_paise:0,discount_paise:15000});
+ assert.equal(booking.kpi.revenue_confirmed,false);
+ const update={id:b.id,revision:booking.owner_revision,guests:4,meal_plan:'cp'};
+ await assert.rejects(()=>s.kpiRpc('booking',{...update,kpi:dataKpi()}),{code:'KPI_REVENUE_SPLIT'});
+ await s.kpiRpc('booking',{...update,kpi:dataKpi({room_revenue_paise:75000})});
+ const period={start:day(1),end:day(2)},data=await s.kpiRpc('data',period);
+ const c=buildKpiReport(data,reportRange(period,Error,today)).current;
+ assert.deepEqual([c.discount_paise,c.received_paise,c.balance_paise,c.known_stay_revenue_paise],[15000,20000,65000,85000]);
+});
 test('sale and KPI edits commit together, and legacy updates/refunds invalidate allocations',async()=>{
  let b=await s.ownerRpc(input({kpi:dataKpi()}));
  await assert.rejects(()=>s.financeRpc('save_sale',{id:b.id,revision:b.owner_revision,sale_amount_paise:200000,kpi:b.kpi}),{code:'KPI_REVENUE_SPLIT'});

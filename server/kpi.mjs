@@ -41,7 +41,7 @@ function summarize(data,start,end,mode,today){
  const series=Array.from({length:days},(_,i)=>{const date=dateString(dateNumber(start)+i);return {date,available:rooms.filter(r=>!outages.has(`${r.id}/${date}`)).length,sold:0,occupied:0,room_revenue_paise:0};});
  const roomRows=rooms.map(r=>({...r,available:series.filter(d=>!outages.has(`${r.id}/${d.date}`)).length,sold:0,occupied:0}));
  const byRoom=new Map(roomRows.map(r=>[r.id,r])),sourceMap=new Map(),quality=[];
- const result={available_room_nights:series.reduce((n,d)=>n+d.available,0),out_of_order_nights:outages.size,room_nights:0,occupied_room_nights:0,complimentary_room_nights:0,reservations:0,guest_nights:0,unknown_guest_count:0,missing_revenue:0,missing_costs:0,unverified_stays:0,capacity_conflicts:0,known_room_revenue_paise:0,known_stay_revenue_paise:0,known_distribution_cost_paise:0,tax_paise:0,received_paise:0,balance_paise:0,unpriced:0};
+ const result={available_room_nights:series.reduce((n,d)=>n+d.available,0),out_of_order_nights:outages.size,room_nights:0,occupied_room_nights:0,complimentary_room_nights:0,reservations:0,guest_nights:0,unknown_guest_count:0,missing_revenue:0,missing_costs:0,unverified_stays:0,capacity_conflicts:0,known_room_revenue_paise:0,known_stay_revenue_paise:0,known_distribution_cost_paise:0,tax_paise:0,received_paise:0,discount_paise:0,balance_paise:0,unpriced:0};
  const mix={room:0,food:0,transfer:0,other:0};let nightsTotal=0,leadTotal=0,leadCount=0,directNights=0,otaNights=0;
  for(const b of bookings.filter(b=>b.status==='confirmed'&&overlap(b,start,end))){
   const k=b.kpi||{},missing=[];
@@ -70,7 +70,7 @@ function summarize(data,start,end,mode,today){
    result.known_stay_revenue_paise+=revenue;source.known_revenue_paise+=revenue;result.tax_paise+=fraction(k.tax_paise);
   }
   if(k.costs_confirmed)result.known_distribution_cost_paise+=fraction(k.commission_paise)+fraction(k.gateway_fee_paise);
-  const f=financeFor(b);result.received_paise+=f.received_paise;result.balance_paise+=f.balance_paise||0;if(f.sale_amount_paise===null)result.unpriced++;
+  const f=financeFor(b);result.received_paise+=f.received_paise;result.discount_paise+=f.discount_paise;result.balance_paise+=f.balance_paise||0;if(f.sale_amount_paise===null)result.unpriced++;
   for(const d of ds){
    d.occupied+=b.room_ids.length;d.sold+=paid?b.room_ids.length:0;
    d.room_revenue_paise=!k.revenue_confirmed||d.room_revenue_paise===null?null:d.room_revenue_paise+prorate(k.room_revenue_paise,b.check_in,b.check_out,d.date,d.date);

@@ -34,6 +34,7 @@ export function publicBooking(b) {
   return {id:b.id,reference:b.reference,room_type:b.room_type||'mixed',quantity:b.room_ids.length,
     check_in:b.check_in,check_out:b.check_out,guest_name:b.guest_name,guests:b.guests,
     total_paise:b.total_paise,deposit_paise:b.deposit_paise,paid_paise:b.paid_paise+(b.offline_received_paise||0),
+    discount_paise:b.discount_paise||0,balance_paise:financeFor(b).balance_paise,
     refunded_paise:b.refunded_paise,status:b.status==='held'&&new Date(b.expires_at)<new Date()?'expired':b.status,
     expires_at:b.expires_at,policy:b.policy,nightly_rates:b.nightly_rates};
 }
@@ -80,7 +81,7 @@ const DB_ERRORS={
   KPI_RANGE:'Choose a valid reporting or availability date range.',
   KPI_BOOKED_DATE:'Original booking date must be on or before check-in and cannot be in the future.',
   KPI_STAY_STATUS:'Check the stay dates. For a no-show, cancel the reservation first to release its rooms, then mark No-show.',
-  KPI_REVENUE_SPLIT:'Enter all five revenue and tax amounts. Their total must equal the sale less recorded refunds. Complimentary rooms must have zero room revenue.',
+  KPI_REVENUE_SPLIT:'Enter all five revenue and tax amounts. Their total must equal the sale less discounts and recorded refunds. Complimentary rooms must have zero room revenue.',
   KPI_COSTS:'Enter both commission and gateway fees, using zero if none.',
   KPI_ROOM_OUT_OF_ORDER:'A selected room is marked out of order. Reopen it in Availability or choose another room.',
   KPI_STALE:'This entry changed. Refresh before correcting it.',
@@ -90,8 +91,9 @@ const DB_ERRORS={
   PAYMENT_STALE:'Payment details changed. Reopen this reservation before saving.',
   PAYMENT_BOOKING_LOCKED:'Payments can only be recorded for a confirmed reservation.',
   PAYMENT_WEBSITE_PRICE:'The agreed website price cannot be changed here.',
-  PAYMENT_INVALID_SALE:'Sale amount must cover the payments already received. Enter advance only after entering the sale amount.',
+  PAYMENT_INVALID_SALE:'Sale amount must cover payments already received and any discounts. Enter advance only after entering the sale amount.',
   PAYMENT_INVALID_RECEIPT:'Enter the sale amount first, then a payment greater than zero and no higher than the balance.',
+  PAYMENT_INVALID_DISCOUNT:'Enter a positive discount. The new payment and discount together cannot exceed the outstanding balance.',
   PAYMENT_REQUEST_REUSED:'This payment was already recorded. Reopen payment details before adding another payment.',
   PAYMENT_CORRECTION_REASON:'Enter a reason for correcting this payment entry.',
   PAYMENT_FILTER_DATES:'The end date must be on or after the start date.',
@@ -363,7 +365,7 @@ export function createApp(env,services) {
             if((input.search||'').length>100)throw new AppError('Keep your search within 100 characters.');
             return respond(await services.financeRpc(action,{...input,actor:user.email}));
           }
-          if(request.method==='POST'&&['save_sale','receipt','void','settings'].includes(action)){
+          if(request.method==='POST'&&['save_sale','receipt','discount','void','void_discount','settings'].includes(action)){
             await rateLimit('owner-payments',60,300);
             return respond(await services.financeRpc(action,{...validatePaymentInput(action,body,AppError),...(action==='save_sale'&&Object.hasOwn(body,'kpi')?{kpi:validateKpiCapture(body.kpi,AppError)}:{}),actor:user.email}));
           }
