@@ -21,6 +21,8 @@ export async function createLocalDatabase(path){
   await db.exec(await readFile(new URL('../supabase/migrations/20261215002618_owner_payment_discounts.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261216121332_owner_group_stay_times.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261216133110_owner_breakfast_checkout.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261216140115_group_minimum_twelve.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261216143655_group_minimum_nightly_price.sql',import.meta.url),'utf8'));
   const rpc=async(action,input={})=>{try{const r=await db.query('select ch_stay_engine($1,$2::jsonb) as result',[action,JSON.stringify(input)]);return r.rows[0].result;}catch(e){throw dbError(e.message);}};
   const pushRpc=async(action,input={})=>{try{const r=await db.query('select ch_push($1,$2::jsonb) as result',[action,JSON.stringify(input)]);return r.rows[0].result;}catch(e){throw pushDatabaseError(e);}};
   const ownerRpc=async(input)=>{try{const r=await db.query('select ch_kpi_owner_booking($1::jsonb) as result',[JSON.stringify(input)]);return r.rows[0].result;}catch(e){throw dbError(e.message);}};

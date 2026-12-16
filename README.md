@@ -29,7 +29,7 @@ Open `http://127.0.0.1:8787` for the guest view and `/admin` for the sample owne
 ## 2. Create the production database and owner account
 
 1. Create a Supabase project under your own account, preferably in an Indian region if available.
-2. Open its SQL Editor, paste **database/setup.sql**, and run it once. This creates the rooms, protected tables and transactional functions. All dates start CLOSED and online sales start PAUSED. Then run **database/migrations/002_owner_push.sql** to add owner alerts. Run **supabase/migrations/** in filename order (oldest first), through **20261216133110_owner_breakfast_checkout.sql**. For existing installations, apply only the missing migrations.
+2. Open its SQL Editor, paste **database/setup.sql**, and run it once. This creates the rooms, protected tables and transactional functions. All dates start CLOSED and online sales start PAUSED. Then run **database/migrations/002_owner_push.sql** to add owner alerts. Run **supabase/migrations/** in filename order (oldest first), through **20261216143655_group_minimum_nightly_price.sql**. For existing installations, apply only the missing migrations.
 3. Under Authentication, create the owner user with the email you want to use and a strong password. Confirm the email through the supported invitation/confirmation flow or the owner’s dashboard control. Turn off public user sign-ups if you do not need them. Only the exact `ADMIN_EMAIL` configured below can use this application’s admin API.
 4. Retrieve the project URL and the legacy JWT-format `anon` and `service_role` API keys from the API settings. Use these legacy keys for this implementation, not the database password. They are entered only in Netlify’s private environment settings. They are not inserted into website HTML.
 5. Configure Supabase backups and data retention appropriate to your operations. CSV export is a report of up to 500 bookings, not a complete database backup.
@@ -191,13 +191,19 @@ Website payments are counted automatically. Never enter the same gateway receipt
 ### Group bookings and stay times
 
 Apply the group booking migration (`supabase/migrations/20261216121332_owner_group_stay_times.sql`)
-followed by `supabase/migrations/20261216133110_owner_breakfast_checkout.sql` before deploying the
+followed by `supabase/migrations/20261216133110_owner_breakfast_checkout.sql`,
+`supabase/migrations/20261216140115_group_minimum_twelve.sql`
+and `supabase/migrations/20261216143655_group_minimum_nightly_price.sql` before deploying the
 guest page, owner desk and Netlify function together. Skip migrations already
 applied. No additional API keys or environment changes are required.
 
 Select **Group package · All 6 rooms** on the guest page or in **Reservations →
 Add direct / OTA booking**. The group gets five Deluxe rooms and one Premium room.
-The total is ₹2,840 × 1–16 guests × nights, even for one guest. The price includes
+Enter the actual group size (1–16), even for a party of one. The nightly price
+is the greater of ₹34,080 and ₹2,840 × the actual guest count. For example, six
+guests for two nights pay ₹68,160 and 13 for one night pay ₹36,920. The actual
+headcount is used for meals, guest-night KPIs and reservations. Individual room
+bookings keep their usual rates and guest limits. The group price includes
 breakfast, lunch, dinner, pickup and drop. All six rooms must be available every
 night online. Recording an existing external reservation still allows manually
 closed inventory, but never a conflicting stay, active hold or room out of order.

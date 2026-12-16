@@ -1,4 +1,4 @@
-import {GROUP_RATE,GROUP_MEALS,CHECK_OUT,CHECKOUT_NOTICE,FULL_HANDOVER,fullChangeover,timingControl,clock,schedule,stayLine,turnover} from './stay.js?v=breakfast-20261216';
+import {groupNightly,groupBreakdown,GROUP_MIN,GROUP_MAX,GROUP_MEALS,CHECK_OUT,CHECKOUT_NOTICE,FULL_HANDOVER,fullChangeover,timingControl,clock,schedule,stayLine,turnover} from './stay.js?v=groupfloor-20261216';
 import {createOwnerKpi} from './owner-kpi.js?v=breakfast-20261216';
 import {attachKpiCapture} from './kpi-capture.js?v=discount-20261215';
 import {mealPlanLabel,stayNights,checkoutFor,isUpcomingBooking,bookingSourceLabel,isOtaBookingSource,cmUpdatePending} from './booking-tools.js?v=ota-cm-20261129';
@@ -116,7 +116,7 @@ function renderSettings(){const form=$('settings-form');if(!form.contains(docume
 async function openDetail(id){detailId=id;let b;try{b=await api(`/admin/booking?id=${encodeURIComponent(id)}`);if(detailId!==id)return;const index=data.bookings.findIndex(item=>item.id===id);if(index<0)data.bookings.push(b);else data.bookings[index]=b;}catch(err){handleError(err);return;}message('detail-message','');$('booking-detail').innerHTML=`<h2>${esc(b.guest_name)}</h2><div class="row">${badge(b)}<span class="small muted">${esc(b.reference)}</span></div><table class="confirmation-table"><tr><td>Stay</td><td>${dateLabel(b.check_in)} – ${dateLabel(b.check_out)} · ${nightCount(b)}</td></tr><tr><td>Stay times · IST</td><td>${esc(stayLine(b))}${b.flexible_timing?`<br>Requested: ${clock(b.check_in_time)} to ${clock(b.check_out_time)}`:''}</td></tr>
  ${b.packed_breakfast?'<tr><td>Early departure</td><td><strong>Packed breakfast requested</strong> · Confirm collection time with guest.</td></tr>':''}
  ${turnover(schedule(b))?`<tr><td>Room turnover</td><td class="firm-checkout">${esc(turnover(schedule(b)))}</td></tr>`:''}
- ${b.group_package?`<tr><td>Group rate</td><td>₹2,840 × ${guestCount(b)} × ${nightCount(b)} · All six rooms</td></tr>`:''}<tr><td>Rate / meal plan</td><td>${esc(mealPlanLabel(b.meal_plan,b.meal_plan_note))}</td></tr><tr><td>Rooms</td><td>${esc(b.room_ids.join(', '))}</td></tr><tr><td>Guests</td><td>${b.guests??'Not entered'}</td></tr><tr><td>Source</td><td>${esc(bookingSourceLabel(b.source))}</td></tr><tr><td>Contact</td><td>${esc(b.phone||'Not entered')}<br>${esc(b.email||'')}</td></tr><tr><td>Sale amount</td><td>${bookingMoney(b).sale===null?'Not entered':money(bookingMoney(b).sale)}</td></tr>${b.discount_paise?`<tr><td>Discount</td><td>${money(b.discount_paise)}</td></tr><tr><td>Net sale</td><td>${money(bookingMoney(b).net)}</td></tr>`:''}<tr><td>Received / balance due</td><td>${money(bookingMoney(b).received)} / ${bookingMoney(b).balance===null?'Enter sale amount':money(bookingMoney(b).balance)}</td></tr><tr><td>Razorpay paid / refunded</td><td>${money(b.paid_paise)} / ${money(b.refunded_paise)}</td></tr><tr><td>Payment reference</td><td>${esc(b.payment_id||'No online payment')}</td></tr>${b.wall?`<tr><td>Booking wall updated</td><td>${b.wall.pending?'No — update needed':'Yes'}</td></tr>`:''}<tr><td>Channel manager</td><td>${isOtaBookingSource(b.source)?'Handled by OTA / eZee integration — no manual update needed':b.synced_to_cm?'Manually marked updated':'Manual update needed'}</td></tr></table>${b.guest_note?`<p class="detail-note">${esc(b.guest_note)}</p>`:''}${b.attention?`<div class="notice error">${esc(b.attention)}</div>`:''}<details class="policy-details"><summary>${b.owner_entry?'Website policy for reference':'Agreed cancellation policy'}</summary><p>${esc(b.policy)}</p></details><div class="booking-detail-actions"><button class="button secondary" id="view-payments">Payment details</button>${['confirmed','cancelled'].includes(b.status)?'<button class="button secondary" id="view-kpis">KPI details / stay status</button>':''}${b.wall?`<button class="button secondary" id="mark-wall">${b.wall.pending?'Booking wall updated':'Mark wall update needed'}</button>`:''}${status(b)==='confirmed'?'<button class="button" id="edit-reservation">Edit booking details</button>':''}${isOtaBookingSource(b.source)?'':`<button class="button" id="mark-sync">${b.synced_to_cm?'Mark CM update needed':'Mark CM updated'}</button>`}${b.order_id?'<button class="button secondary" id="reconcile">Recheck payment</button>':''}${['confirmed','held','payment_review'].includes(status(b))?'<button class="button secondary" id="cancel-reservation">Cancel reservation</button>':''}${b.phone?`<a class="button secondary" href="https://wa.me/${esc(b.phone.replace(/\D/g,''))}?text=${encodeURIComponent(`Hello ${b.guest_name}, regarding your Chakoram reservation ${b.reference}.`)}" target="_blank" rel="noopener">WhatsApp guest</a>`:''}</div>`;
+ ${b.group_package?`<tr><td>Group rate</td><td>${groupBreakdown(b.guests,stayNights(b.check_in,b.check_out))} · All six rooms</td></tr>`:''}<tr><td>Rate / meal plan</td><td>${esc(mealPlanLabel(b.meal_plan,b.meal_plan_note))}</td></tr><tr><td>Rooms</td><td>${esc(b.room_ids.join(', '))}</td></tr><tr><td>Guests</td><td>${b.guests??'Not entered'}</td></tr><tr><td>Source</td><td>${esc(bookingSourceLabel(b.source))}</td></tr><tr><td>Contact</td><td>${esc(b.phone||'Not entered')}<br>${esc(b.email||'')}</td></tr><tr><td>Sale amount</td><td>${bookingMoney(b).sale===null?'Not entered':money(bookingMoney(b).sale)}</td></tr>${b.discount_paise?`<tr><td>Discount</td><td>${money(b.discount_paise)}</td></tr><tr><td>Net sale</td><td>${money(bookingMoney(b).net)}</td></tr>`:''}<tr><td>Received / balance due</td><td>${money(bookingMoney(b).received)} / ${bookingMoney(b).balance===null?'Enter sale amount':money(bookingMoney(b).balance)}</td></tr><tr><td>Razorpay paid / refunded</td><td>${money(b.paid_paise)} / ${money(b.refunded_paise)}</td></tr><tr><td>Payment reference</td><td>${esc(b.payment_id||'No online payment')}</td></tr>${b.wall?`<tr><td>Booking wall updated</td><td>${b.wall.pending?'No — update needed':'Yes'}</td></tr>`:''}<tr><td>Channel manager</td><td>${isOtaBookingSource(b.source)?'Handled by OTA / eZee integration — no manual update needed':b.synced_to_cm?'Manually marked updated':'Manual update needed'}</td></tr></table>${b.guest_note?`<p class="detail-note">${esc(b.guest_note)}</p>`:''}${b.attention?`<div class="notice error">${esc(b.attention)}</div>`:''}<details class="policy-details"><summary>${b.owner_entry?'Website policy for reference':'Agreed cancellation policy'}</summary><p>${esc(b.policy)}</p></details><div class="booking-detail-actions"><button class="button secondary" id="view-payments">Payment details</button>${['confirmed','cancelled'].includes(b.status)?'<button class="button secondary" id="view-kpis">KPI details / stay status</button>':''}${b.wall?`<button class="button secondary" id="mark-wall">${b.wall.pending?'Booking wall updated':'Mark wall update needed'}</button>`:''}${status(b)==='confirmed'?'<button class="button" id="edit-reservation">Edit booking details</button>':''}${isOtaBookingSource(b.source)?'':`<button class="button" id="mark-sync">${b.synced_to_cm?'Mark CM update needed':'Mark CM updated'}</button>`}${b.order_id?'<button class="button secondary" id="reconcile">Recheck payment</button>':''}${['confirmed','held','payment_review'].includes(status(b))?'<button class="button secondary" id="cancel-reservation">Cancel reservation</button>':''}${b.phone?`<a class="button secondary" href="https://wa.me/${esc(b.phone.replace(/\D/g,''))}?text=${encodeURIComponent(`Hello ${b.guest_name}, regarding your Chakoram reservation ${b.reference}.`)}" target="_blank" rel="noopener">WhatsApp guest</a>`:''}</div>`;
  if($('mark-wall'))$('mark-wall').onclick=()=>busy($('mark-wall'),async()=>{try{await wall.ack(b.wall,b.wall.pending);await openDetail(id);message('detail-message','Booking wall status saved.','success');}catch(err){if(err.code==='WALL_STALE')await openDetail(id);message('detail-message',err.message,'error');}});
  if($('view-kpis'))$('view-kpis').onclick=()=>{$('detail-dialog').close();kpis.open(id);};
  $('view-payments').onclick=()=>{$('detail-dialog').close();payments.open(id);};
@@ -182,10 +182,10 @@ function groupPrice(){
  const group=$('manual-group').checked;
  if(!group)return;
  const f=$('manual-form').elements,n=stayNights(f.check_in.value,f.check_out.value),g=Number(f.guests.value);
- const valid=Number.isInteger(g)&&g>=1&&g<=16&&n>0&&n<=30;
- const total=valid?GROUP_RATE*g*n:null;
+ const valid=Number.isInteger(g)&&g>=GROUP_MIN&&g<=GROUP_MAX&&n>0&&n<=30;
+ const total=valid?groupNightly(g)*n:null;
  f.sale.value=valid?(total/100).toFixed(2):'';
- $('manual-group-quote').textContent=(valid?`₹2,840 × ${g} ${g===1?'guest':'guests'} × ${n} ${n===1?'night':'nights'} = ${money(total)}`:'₹2,840 per guest per night · Enter 1–16 guests')+' · Includes breakfast, lunch, dinner, pickup and drop.';
+ $('manual-group-quote').textContent=(valid?`${groupBreakdown(g,n)} = ${money(total)}`:'₹34,080 minimum per night · Enter the actual number of guests (1–16)')+' · Includes breakfast, lunch, dinner, pickup and drop.';
  if(manualDraft?.booking&&total!==bookingMoney(manualDraft.booking).sale){
   $('manual-kpi').querySelector('[data-kpi="revenue_confirmed"]').checked=false;
  }
@@ -195,11 +195,11 @@ function applyGroup(){
  const form=$('manual-form'),f=form.elements,group=$('manual-group').checked;
  const editing=!!manualDraft?.id;
  const fixed=group&&editing&&!manualDraft.booking.owner_entry;
- f.guests.max=group?16:36;f.guests.required=group;f.guests.readOnly=fixed;
+ f.guests.min=1;f.guests.max=group?GROUP_MAX:36;f.guests.required=group;f.guests.readOnly=fixed;
  f.nights.readOnly=f.check_out.readOnly=fixed;
  if(fixed)$('manual-payment-help').textContent='This website package keeps its paid guest count and number of nights. Use Payment details for collections and discounts.';
  f.guests.placeholder=group?'1–16 guests':'Leave blank if unknown';
- $('guest-rule').textContent=group?'Required · 1–16 including children':'Optional for individual rooms';
+ $('guest-rule').textContent=group?'Actual count · 1–16 including children':'Optional for individual rooms';
  f.meal_plan.disabled=group;f.meal_plan_note.readOnly=group;
  $('manual-sale-calculator').hidden=group||editing;f.sale.readOnly=group;
  $('select-all-manual').disabled=$('clear-manual-rooms').disabled=group;
@@ -211,16 +211,16 @@ function applyGroup(){
  }else{
   if(previousSelection){
    f.meal_plan.value=previousSelection.plan;f.meal_plan_note.value=previousSelection.note;
-   f.sale.value=previousSelection.sale;renderManualRooms(previousSelection.ids);
+   f.guests.value=previousSelection.guests;f.sale.value=previousSelection.sale;renderManualRooms(previousSelection.ids);
    previousSelection=null;
   }
-  $('manual-group-quote').textContent='₹2,840 per guest per night · 1–16 guests · Three meals, pickup and drop.';
+  $('manual-group-quote').textContent='₹34,080 per night for 1–12 guests · ₹2,840 per additional guest per night, up to 16 · Three meals, pickup and drop.';
  }
  updateManualMealPlan();updateManualBalance();manualKpi.total();
 }
 $('manual-group').onchange=()=>{
  const f=$('manual-form').elements;
- if($('manual-group').checked)previousSelection={plan:f.meal_plan.value,note:f.meal_plan_note.value,sale:f.sale.value,ids:selectedManualRooms()};
+ if($('manual-group').checked)previousSelection={guests:f.guests.value,plan:f.meal_plan.value,note:f.meal_plan_note.value,sale:f.sale.value,ids:selectedManualRooms()};
  applyGroup();
 };
 function manualLimits(a,z,ids){
@@ -283,7 +283,7 @@ function manualAvailabilityHint(){
  manualTiming.limits(manualLimits(a,z,ids));
  const chosen=data.rooms.filter(r=>ids.includes(r.id));
  const counts=data.room_types.map(t=>({type:t,count:chosen.filter(r=>r.room_type===t.id).length})).filter(t=>t.count);
- const capacity=$('manual-group').checked?16:counts.reduce((sum,t)=>sum+t.count*t.type.max_guests,0);
+ const capacity=$('manual-group').checked?GROUP_MAX:counts.reduce((sum,t)=>sum+t.count*t.type.max_guests,0);
  $('manual-room-summary').textContent=ids.length?`${ids.length} ${ids.length===1?'room':'rooms'} selected · ${counts.map(t=>`${t.count} ${t.type.name.replace(/ Rooms?$/,'')}`).join(' + ')} · Up to ${capacity} guests`:'Select at least one room.';
  const conflicts=data.bookings.filter(b=>b.id!==manualDraft?.id&&ids.some(id=>b.room_ids.includes(id))&&b.check_in<z&&b.check_out>a&&['confirmed','held'].includes(status(b)));
  $('manual-availability').textContent=conflicts.length?'A selected room already has a booking or payment hold during this stay. Choose another room or dates.':'The selected rooms will be reserved from check-in up to, but not including, check-out. Availability is checked when saved. You may record an OTA stay on dates already marked closed.';

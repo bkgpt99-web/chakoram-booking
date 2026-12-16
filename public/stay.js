@@ -1,5 +1,16 @@
 // Port Blair wall-clock times. No browser time-zone conversion.
 export const GROUP_RATE=284000;
+export const GROUP_MIN=1, GROUP_MAX=16;
+export const GROUP_NIGHTLY_MIN=3408000; // paise for the whole property
+export function groupNightly(guests){
+ return Math.max(GROUP_NIGHTLY_MIN,GROUP_RATE*guests);
+}
+export function groupBreakdown(guests,nights){
+ const people=`${Number(guests)} ${guests===1?'guest':'guests'}`;
+ const rate=groupNightly(guests)===GROUP_NIGHTLY_MIN
+   ?`${people} · ₹34,080 nightly minimum`:`₹2,840 × ${people}`;
+ return `${rate} × ${Number(nights)} ${nights===1?'night':'nights'}`;
+}
 export const GROUP_MEALS='Group · Breakfast, lunch, dinner, pickup and drop';
 export const CHECK_IN='12:00', CHECK_OUT='10:00';
 export const MEAL_TIMES='Tea from 6:00 am · Breakfast 7:30–9:00 am';

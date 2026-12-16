@@ -1,4 +1,4 @@
-import {GROUP_RATE,CHECK_IN,CHECK_OUT} from '../public/stay.js';
+import {groupNightly,GROUP_MIN,GROUP_MAX,CHECK_IN,CHECK_OUT} from '../public/stay.js';
 import {stayNights} from '../public/booking-tools.js';
 import {buildKpiReport,reportRange,validateKpiCapture} from './kpi.mjs';
 import {financeFor,validatePaymentInput,MAX_PAISE} from './payments.mjs';
@@ -20,7 +20,7 @@ export function validateStay(input) {
   }
   for(const k of ['quantity','guests']) if(!Number.isInteger(input[k])||input[k]<1||input[k]>36) throw new AppError('Check the number of rooms and guests.');
   if(input.group_package!==undefined&&typeof input.group_package!=='boolean')throw new AppError('Choose a valid booking type.');
-  if((input.group_package||input.room_type==='group')&&(input.quantity!==6||input.guests>16))throw new AppError('The group package reserves all six rooms for 1–16 guests.');
+  if((input.group_package||input.room_type==='group')&&(input.quantity!==6||input.guests<GROUP_MIN||input.guests>GROUP_MAX))throw new AppError('The group package reserves all six rooms for 1–16 guests.');
   return input;
 }
 function timingInput(input) {
@@ -89,7 +89,7 @@ export function validateOwnerBooking(input) {
   } else if(!uuid.test(input.request_key||'')||input.source==='website') throw new AppError('Reopen the booking form and try again.');
   const financial={};
   if(!input.id){
-    const sale=input.group_package?GROUP_RATE*guests*stayNights(input.check_in,input.check_out):input.sale_amount_paise??null;
+    const sale=input.group_package?groupNightly(guests)*stayNights(input.check_in,input.check_out):input.sale_amount_paise??null;
     const advance=input.advance_paise??0;
     if((sale!==null&&(!Number.isSafeInteger(sale)||sale<0||sale>MAX_PAISE))||!Number.isSafeInteger(advance)||advance<0||advance>MAX_PAISE||(advance>0&&(sale===null||advance>sale))) throw new AppError('Enter a valid sale amount and an advance no greater than the sale.');
     Object.assign(financial,{sale_amount_paise:sale,advance_paise:advance});

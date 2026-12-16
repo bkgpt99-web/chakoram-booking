@@ -1,28 +1,31 @@
 import {$,esc,money,today,plusDays,dateLabel,randomToken,api,message,busy} from './common.js';
-import {timingControl,schedule,turnover,clock,MEAL_TIMES} from './stay.js?v=breakfast-20261216';
+import {timingControl,schedule,turnover,clock,MEAL_TIMES,GROUP_MIN,GROUP_MAX,groupBreakdown} from './stay.js?v=groupfloor-20261216';
 const timing=timingControl($('guest-timing'));
-let groupMode=false,roomCount='1';
+let groupMode=false,roomCount='1',individualGuests=2,groupGuests=null;
 let config,search,results,selected,attempt,active,searchGeneration=0;
 const roomDetails={deluxe:{image:'bedroom_side_towels.webp',tag:'COMFORT & CALM',text:'A comfortable room for an easy island stay, with a king bed and a spotless attached washroom.'},premium:{image:'bedroom_golden_bed.webp',tag:'A LITTLE MORE SPACE',text:'A spacious room with extra comfort and privacy. Unwind after a day exploring the islands.'}};
 const dialog=$('booking-dialog');
-function updateGuests(){
- const q=+$('quantity').value,min=groupMode?1:q;
- const max=groupMode?16:Math.max(...(config?.room_types||[{max_guests:2}]).map(t=>t.max_guests))*q;
- const current=+$('guests').value||2;
+function updateGuests(preferred){
+ const q=+$('quantity').value,min=groupMode?GROUP_MIN:q;
+ const max=groupMode?GROUP_MAX:Math.max(...(config?.room_types||[{max_guests:2}]).map(t=>t.max_guests))*q;
+ const current=typeof preferred==='number'?preferred:(+$('guests').value||2);
  $('guests').innerHTML=Array.from({length:max-min+1},(_,i)=>`<option>${min+i}</option>`).join('');
  $('guests').value=String(Math.max(min,Math.min(current,max)));
 }
 function inputStay(){return {check_in:$('check-in').value,check_out:$('check-out').value,quantity:+$('quantity').value,guests:+$('guests').value,group_package:groupMode};}
 function setMode(group){
  if(groupMode===group)return;
- if(group)roomCount=$('quantity').value;
+ if(group){
+  roomCount=$('quantity').value;
+  individualGuests=+$('guests').value;
+ }else groupGuests=+$('guests').value;
  groupMode=group;
  $('room-mode').setAttribute('aria-pressed',String(!group));$('group-mode').setAttribute('aria-pressed',String(group));
  $('group-offer').hidden=!group;
  $('quantity').value=group?'6':roomCount;$('quantity').disabled=group;
  document.querySelector('.intro h1').textContent=group?'Stay together.':'Find your room.';
  document.querySelector('.stay-inclusions span').textContent=group?'Three meals included':'Breakfast included';
- updateGuests();searchRooms();
+ updateGuests(group?(groupGuests??individualGuests):individualGuests);searchRooms();
 }
 $('room-mode').onclick=()=>setMode(false);
 $('group-mode').onclick=()=>setMode(true);
@@ -32,8 +35,8 @@ function groupCard(r,stay,data){
  return `<article class="room-card group-card"><div class="room-image"><img src="https://chakoramhomestay.in/assets/bedroom_golden_bed.webp" alt="Premium room at Chakoram Homestay" width="700" height="440"><span class="room-badge">EXCLUSIVE STAY</span></div>
  <div class="room-body"><div class="room-heading"><h3>Group package</h3><span class="availability">${available?'All 6 available':'Unavailable'}</span></div>
  <p class="room-desc">Reserve all five Deluxe rooms and the Premium room for your group. Breakfast, lunch, dinner, pickup and drop are included.</p>
- <div class="amenities"><span>1–16 guests</span><span>All 6 rooms</span><span>Three meals</span><span>Pickup &amp; drop</span></div>
- <p>${money(r.per_person_paise)} × ${persons} ${persons===1?'guest':'guests'} × ${nights} ${nights===1?'night':'nights'}</p>
+ <div class="amenities"><span>${GROUP_MIN}–${GROUP_MAX} guests</span><span>All 6 rooms</span><span>Three meals</span><span>Pickup &amp; drop</span></div>
+ <p>${groupBreakdown(persons,nights)}</p>
  ${available&&turnover(r.limits||{})?`<p class="timing-turn">${turnover(r.limits)}</p>`:''}
  <div class="room-price"><div><strong>${available?money(r.total_paise):'Try other dates'}</strong><small>${available?'Total for the whole stay':'All 6 rooms must be free every night.'}</small></div>
  ${bookable?'<button type="button" class="button" data-select="group">Book group package →</button>':'<a class="button secondary" href="https://wa.me/917679877907">Enquire</a>'}</div></div></article>`;
@@ -53,7 +56,7 @@ async function searchRooms(e){e?.preventDefault();const generation=++searchGener
 function showBooking(type){
  if(JSON.stringify(inputStay())!==JSON.stringify(search)){searchRooms();return;}
  selected=results.rooms.find(r=>r.id===type);timing.load(null,selected.limits);attempt={request_key:crypto.randomUUID(),token:randomToken()};active=null;$('guest-form').hidden=false;$('confirmation').hidden=true;$('booking-title').textContent='Your stay, reserved directly.';
- $('booking-summary').innerHTML=`<strong>${esc(selected.name)} · ${search.quantity} room${search.quantity>1?'s':''}</strong><br>${dateLabel(search.check_in)} – ${dateLabel(search.check_out)}<br>${search.guests} guest${search.guests>1?'s':''} · ${results.nights} night${results.nights>1?'s':''}${type==='group'?`<br>${money(selected.per_person_paise)} per guest per night · Three meals, pickup and drop`:''}<div class="price-line">Total ${money(selected.total_paise)}</div><span>Pay now ${money(selected.deposit_paise)}${selected.deposit_paise<selected.total_paise?` · Balance at property ${money(selected.total_paise-selected.deposit_paise)}`:''}</span>`;
+ $('booking-summary').innerHTML=`<strong>${esc(selected.name)} · ${search.quantity} room${search.quantity>1?'s':''}</strong><br>${dateLabel(search.check_in)} – ${dateLabel(search.check_out)}<br>${type==='group'?`${groupBreakdown(search.guests,results.nights)}<br>Three meals, pickup and drop`:`${search.guests} guest${search.guests>1?'s':''} · ${results.nights} night${results.nights>1?'s':''}`}<div class="price-line">Total ${money(selected.total_paise)}</div><span>Pay now ${money(selected.deposit_paise)}${selected.deposit_paise<selected.total_paise?` · Balance at property ${money(selected.total_paise-selected.deposit_paise)}`:''}</span>`;
  $('checkout-policy').textContent=results.policy;$('pay-button').textContent=`Pay ${money(selected.deposit_paise)}`;message('checkout-message','');dialog.showModal();}
 let gatewayPromise;
 function loadGateway(){if(window.Razorpay)return Promise.resolve();if(!gatewayPromise)gatewayPromise=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://checkout.razorpay.com/v1/checkout.js';script.onload=resolve;script.onerror=()=>{gatewayPromise=null;reject(new Error('Payment checkout could not load. Check your internet connection and try again.'));};document.head.append(script);});return gatewayPromise;}
@@ -80,7 +83,7 @@ function renderConfirmation(b){$('guest-form').hidden=true;$('confirmation').hid
  ${turnover(times)?`<tr><td>Room timings</td><td class="timing-turn">${turnover(times)}</td></tr>`:''}
  ${b.flexible_timing?`<tr><td>Flexible request</td><td>${clock(b.check_in_time)} to ${clock(b.check_out_time)} · Subject to availability. Confirm with Chakoram before arrival.</td></tr>`:''}
  <tr><td>Morning service</td><td>${MEAL_TIMES} IST${b.packed_breakfast?'<br><strong>Packed breakfast requested.</strong> Please confirm collection time with Chakoram.':''}</td></tr>
- ${b.group_package?'<tr><td>Included</td><td>Breakfast, lunch, dinner, pickup and drop · ₹2,840 per guest per night</td></tr>':''}<tr><td>Guests</td><td>${b.guests}</td></tr><tr><td>Total</td><td>${money(b.total_paise)}</td></tr>${b.discount_paise?`<tr><td>Discount</td><td>${money(b.discount_paise)}</td></tr><tr><td>Net total</td><td>${money(b.total_paise-b.discount_paise)}</td></tr>`:''}<tr><td>Payment received</td><td>${money(b.paid_paise)}</td></tr>${b.refunded_paise?`<tr><td>Refunded</td><td>${money(b.refunded_paise)}</td></tr>`:''}<tr><td>Balance${b.refunded_paise?' (contact property)':''}</td><td>${money(b.balance_paise??Math.max(0,b.total_paise-(b.discount_paise||0)-b.paid_paise+b.refunded_paise))}</td></tr></table><details class="policy-details"><summary>Cancellation terms agreed at booking</summary><p>${esc(b.policy)}</p></details><div class="confirmation-actions"><button class="button" id="print-booking">Print / save</button><a class="button secondary" href="https://wa.me/917679877907?text=${encodeURIComponent(`Hello Chakoram, regarding booking ${b.reference} (${b.check_in} to ${b.check_out}).`)}">Contact Chakoram</a>${pending||good?'<button class="button secondary" id="refresh-booking">Refresh booking</button>':''}</div>`;
+ ${b.group_package?`<tr><td>Group rate</td><td>${groupBreakdown(b.guests,b.nightly_rates.length)}</td></tr><tr><td>Included</td><td>Breakfast, lunch, dinner, pickup and drop</td></tr>`:''}<tr><td>Guests</td><td>${b.guests}</td></tr><tr><td>Total</td><td>${money(b.total_paise)}</td></tr>${b.discount_paise?`<tr><td>Discount</td><td>${money(b.discount_paise)}</td></tr><tr><td>Net total</td><td>${money(b.total_paise-b.discount_paise)}</td></tr>`:''}<tr><td>Payment received</td><td>${money(b.paid_paise)}</td></tr>${b.refunded_paise?`<tr><td>Refunded</td><td>${money(b.refunded_paise)}</td></tr>`:''}<tr><td>Balance${b.refunded_paise?' (contact property)':''}</td><td>${money(b.balance_paise??Math.max(0,b.total_paise-(b.discount_paise||0)-b.paid_paise+b.refunded_paise))}</td></tr></table><details class="policy-details"><summary>Cancellation terms agreed at booking</summary><p>${esc(b.policy)}</p></details><div class="confirmation-actions"><button class="button" id="print-booking">Print / save</button><a class="button secondary" href="https://wa.me/917679877907?text=${encodeURIComponent(`Hello Chakoram, regarding booking ${b.reference} (${b.check_in} to ${b.check_out}).`)}">Contact Chakoram</a>${pending||good?'<button class="button secondary" id="refresh-booking">Refresh booking</button>':''}</div>`;
  $('print-booking').onclick=()=>window.print();if($('refresh-booking'))$('refresh-booking').onclick=()=>resume();if(good)searchRooms();}
 async function resume(){try{const saved=active||JSON.parse(sessionStorage.getItem('ch_recent'));if(!saved)return;active=saved;const data=await api('/status',saved);renderConfirmation(data.booking);}catch(err){message('service-message',err.message,'error');}}
 $('search-form').addEventListener('submit',searchRooms);$('check-in').addEventListener('change',updateCheckoutDates);$('quantity').addEventListener('change',updateGuests);
