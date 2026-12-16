@@ -1,9 +1,10 @@
 import {before,beforeEach,after,test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {createLocalDatabase,demoGateway} from '../scripts/dev-support.mjs';
 import {createApp,validateOwnerBooking,validateGuest,hash,publicBooking} from '../server/core.mjs';
-import {clock,stayLine} from '../public/stay.js';
+import {clock,stayLine,fullChangeover} from '../public/stay.js';
 
 let s,db,day;
 const rooms=['D1','D2','D3','D4','D5','P1'], policy='Test property cancellation and refund policy for a guest booking.';
@@ -61,10 +62,10 @@ test('full house including stayovers enforces checkout, clears on cancellation a
  await book(rooms.slice(1),2,5);
  await assert.rejects(()=>book(['D1'],3,4,flexible),{code:'STAY_EARLY_BLOCKED'});
  const sameDay=await book(['D1'],3,4);
- assert.equal(sameDay.stay_schedule.arrival,'11:00');assert.equal(sameDay.stay_schedule.departure,'08:00');
+ assert.equal(sameDay.stay_schedule.arrival,'12:00');assert.equal(sameDay.stay_schedule.departure,'10:00');
  const revised=await read(out);
- assert.equal(revised.stay_schedule.full_house,true);assert.equal(revised.stay_schedule.departure,'08:00');
- assert.match(stayLine(revised),/Mandatory checkout by 8:00 am/);
+ assert.equal(revised.stay_schedule.full_house,true);assert.equal(revised.stay_schedule.departure,'10:00');
+ assert.match(stayLine(revised),/Mandatory checkout by 10:00 am/);
  const dashboard=await s.ownerDashboard(day);
  assert.equal(dashboard.bookings.find(b=>b.id===out.id).stay_schedule.mandatory_checkout,true);
  await s.rpc('admin_cancel',{id:sameDay.id});
@@ -77,7 +78,7 @@ test('group rate in owner bookings changes with length and count and preserves a
  const edited=await s.ownerRpc(validateOwnerBooking({...req,id:b.id,revision:b.owner_revision,guests:16,check_out:date(5)}));
  assert.equal(edited.total_paise,9088000);assert.equal(edited.sale_amount_paise,9088000);assert.equal(edited.offline_received_paise,100000);
  await assert.rejects(()=>s.financeRpc('save_sale',{id:b.id,revision:edited.owner_revision,sale_amount_paise:1}),{code:'GROUP_LOCKED'});
- await assert.rejects(()=>book(['D1'],2,3,{...flexible,check_in_time:'11:00'}),{code:'STAY_LATE_BLOCKED'});
+ await assert.rejects(()=>book(['D1'],2,3,{...flexible,check_in_time:'12:00'}),{code:'STAY_LATE_BLOCKED'});
  assert.throws(()=>validateOwnerBooking({...req,guests:null}));
  assert.throws(()=>validateOwnerBooking({...req,guests:17}));
  assert.throws(()=>validateGuest(guest({...flexible,check_in_time:'24:00'})));
@@ -93,21 +94,21 @@ test('guest checkout, gateway verification and status use prices and times from 
  };
  const params={...stay(1),check_out:date(4)};
  const [q]=(await call('availability',params)).rooms;
- const payload=guest({...params,expected_total:q.total_paise,expected_deposit:q.deposit_paise,...flexible});
+ const payload=guest({...params,packed_breakfast:true,expected_total:q.total_paise,expected_deposit:q.deposit_paise,...flexible});
  const checkout=await call('checkout',payload);
  assert.equal(checkout.booking.room_type,'group');assert.equal(checkout.booking.total_paise,284000);
  const auth={id:checkout.booking.id,token:payload.token};
  const {booking}=await call('verify',{...auth,razorpay_order_id:checkout.order_id,razorpay_payment_id:'pay_demo_'+auth.id,razorpay_signature:'demo'});
- assert.equal(booking.status,'confirmed');assert.equal(booking.stay_schedule.departure,'15:30');
+ assert.equal(booking.packed_breakfast,true);assert.equal(booking.status,'confirmed');assert.equal(booking.stay_schedule.departure,'15:30');
  await book(rooms,4,5,{guests:16,group_package:true});
  const status=await call('status',auth);
- assert.equal(status.booking.stay_schedule.departure,'08:00');assert.equal(status.booking.stay_schedule.full_house,true);
+ assert.equal(status.booking.stay_schedule.departure,'10:00');assert.equal(status.booking.stay_schedule.full_house,true);
  assert.equal(JSON.stringify(status).includes('TEST STAY'),false);
 });
 test('ordinary bookings keep standard defaults, support flexible times and avoid unnecessary back-to-back rooms',async()=>{
  const b=await book(['D1'],5,6);
  const details=await read(b);
- assert.equal(details.stay_schedule.arrival,'11:00');assert.equal(details.stay_schedule.departure,'08:00');
+ assert.equal(details.stay_schedule.arrival,'12:00');assert.equal(details.stay_schedule.departure,'10:00');
  const edited=await book(['D1'],5,6,{...flexible,id:b.id,revision:b.owner_revision});
  assert.equal(edited.stay_schedule.departure,'15:30');
  const normal={...stay(2),quantity:1,group_package:false,room_type:'deluxe'};
@@ -137,4 +138,59 @@ test('long packages use the full rupee amount, and timing edits keep existing de
  const amended=await s.ownerRpc(validateOwnerBooking({...req,...flexible,id:b.id,revision:b.owner_revision}));
  assert.equal(amended.deposit_paise,b.deposit_paise);
  assert.equal(amended.stay_schedule.departure,'15:30');
+});
+
+test('ordinary website stays accept packed breakfast without changing the rate or forcing flexible times',async()=>{
+ const stayInput={...stay(1),quantity:1,group_package:false,room_type:'premium'};
+ const option=(await s.rpc('availability',stayInput)).rooms.find(r=>r.id==='premium');
+ const payload=guest({...stayInput,expected_total:option.total_paise,expected_deposit:option.deposit_paise,packed_breakfast:true});
+ const b=await s.rpc('hold',validateGuest(payload));
+ assert.equal(b.packed_breakfast,true);assert.equal(b.flexible_timing,false);
+ assert.equal(b.total_paise,option.total_paise);
+ assert.equal(b.stay_schedule.arrival,'12:00');assert.equal(b.stay_schedule.departure,'10:00');
+ assert.equal((await s.rpc('hold',validateGuest(payload))).id,b.id);
+ assert.throws(()=>validateGuest({...payload,packed_breakfast:'true'}),/breakfast/);
+ assert.throws(()=>validateOwnerBooking(manual(['P1'],1,2,{packed_breakfast:4})),/breakfast/);
+});
+test('six departures with six arrivals prompt extra cleaning; a stayover does not',async()=>{
+ const out=await book(rooms,1,3,{guests:3,group_package:true,packed_breakfast:true});
+ const inc=await book(rooms,3,4,{guests:10,group_package:true,flexible_timing:true,check_in_time:'13:00',check_out_time:'10:00'});
+ const reservations=(await s.ownerDashboard(day)).bookings;
+ assert.equal(fullChangeover(reservations,date(3)),true);
+ assert.equal(fullChangeover([out],date(3),rooms.slice(0,5)),false);
+ assert.equal((await read(inc)).stay_schedule.arrival,'13:00');
+ assert.match(stayLine(await read(out)),/Packed breakfast requested/);
+ const preserved=await book(rooms,1,3,{id:out.id,revision:out.owner_revision,guests:3,group_package:true});
+ assert.equal(preserved.packed_breakfast,true);
+ const cleared=await book(rooms,1,3,{id:out.id,revision:preserved.owner_revision,guests:3,group_package:true,packed_breakfast:false});
+ assert.equal(cleared.packed_breakfast,false);
+ assert.equal(cleared.total_paise,out.total_paise);
+});
+test('same-room time limits are exact; a different free room can still extend checkout',async()=>{
+ const arrival=await book(['D1'],3,5);
+ const offer=await book(['D2'],1,3,{...flexible,check_out_time:'14:15'});
+ assert.equal(offer.stay_schedule.departure,'14:15');
+ await assert.rejects(()=>book(['D1'],1,3,{...flexible,check_out_time:'10:01'}),{code:'STAY_LATE_BLOCKED'});
+ const first=await book(['D1'],1,3,{...flexible,check_out_time:'10:00'});
+ assert.equal(first.stay_schedule.mandatory_checkout,true);
+ const edit={id:arrival.id,revision:arrival.owner_revision,...flexible,check_in_time:'11:59'};
+ await assert.rejects(()=>book(['D1'],3,5,edit),{code:'STAY_EARLY_BLOCKED'});
+ assert.equal((await book(['D1'],3,5,{...edit,check_in_time:'12:00'})).stay_schedule.arrival,'12:00');
+});
+test('upgrade preserves completed stays, current arrivals, custom times, cancelled stays and receipts',async()=>{
+ const past=await book(['D1'],-3,-2);
+ const current=await book(['D2'],-1,1);
+ const next=await book(['D3'],3,4,{sale_amount_paise:460000,advance_paise:200000});
+ const flex=await book(['D4'],3,4,flexible);
+ const cancelled=await book(['D5'],3,4);await s.rpc('admin_cancel',{id:cancelled.id});
+ await db.exec("update ch_bookings set check_in_time='11:00',check_out_time='08:00' where not flexible_timing");
+ await db.exec(await readFile(new URL('../supabase/migrations/20261216133110_owner_breakfast_checkout.sql',import.meta.url),'utf8'));
+ const times=async b=>{const saved=await read(b);return [saved.check_in_time,saved.check_out_time]};
+ assert.deepEqual(await times(past),['11:00:00','08:00:00']);
+ assert.deepEqual(await times(current),['11:00:00','10:00:00']);
+ assert.deepEqual(await times(next),['12:00:00','10:00:00']);
+ assert.deepEqual(await times(flex),['06:45:00','15:30:00']);
+ assert.deepEqual(await times(cancelled),['11:00:00','08:00:00']);
+ const f=await s.financeRpc('booking',{id:next.id});
+ assert.equal(f.booking.balance_paise,260000);assert.equal(f.receipts[0].amount_paise,200000);
 });

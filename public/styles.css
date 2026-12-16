@@ -38,3 +38,13 @@
  .timing-fields input{padding:8px;font-size:15px}
 }
 @media(max-width:370px){.timing-fields{grid-template-columns:1fr}}
+
+.stay-timing .meal-service{border-top:1px solid #cedcd0;margin-top:12px;padding-top:2px}
+.stay-timing .meal-service label{display:flex;align-items:center;flex-direction:row;gap:9px;margin-top:9px;line-height:1.35;cursor:pointer;color:var(--forest)}
+.stay-timing .meal-service input[type=checkbox]{width:18px;height:18px;min-height:0;flex:0 0 18px;margin:0;accent-color:var(--forest)}
+.stay-timing .meal-service .packed-hint{margin-left:27px;font-size:13px}
+.shift-hint,.breakfast-badge{background:#fff3dd;color:#763c09;border-radius:8px;font-size:14px;line-height:1.45}
+.shift-hint{margin:10px 0;padding:10px 12px;border-left:3px solid #ba7c20}
+.stay-timing .shift-hint p{margin-top:0}
+.shift-hint button{color:#714100;text-decoration:underline;margin-top:5px}
+.breakfast-badge{display:inline-block;margin:4px;padding:3px 7px;font-weight:600}

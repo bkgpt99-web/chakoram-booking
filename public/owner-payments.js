@@ -1,4 +1,4 @@
-import {stayLine,schedule} from './stay.js?v=group-20261216';
+import {stayLine,schedule,CHECK_OUT} from './stay.js?v=breakfast-20261216';
 import {attachKpiCapture} from './kpi-capture.js?v=discount-20261215';
 import {mealPlanLabel,stayNights} from './booking-tools.js';
 import {attachSaleCalculator} from './owner-calculator.js';
@@ -175,8 +175,8 @@ export function createOwnerPayments({onError,onChange,openBooking,showTab}){
  $('export-website').onclick=()=>busy($('export-website'),async()=>{
   try{
    const query={...filters('website'),limit:100,offset:0},all=[];let result;
-   do{result=await get('website',query);all.push(...result.rows.map(b=>({...b,scheduled_arrival:schedule(b).arrival,scheduled_departure:schedule(b).departure,checkout_by:schedule(b).mandatory_checkout?'08:00':''})));query.offset+=result.rows.length;}while(result.rows.length&&all.length<result.total);
-   const cols=['reference','guest_name','check_in','check_out','group_package','scheduled_arrival','scheduled_departure','checkout_by','meal_plan','meal_plan_note','room_ids','display_status','sale_amount_paise','discount_paise','net_sale_paise','received_paise','balance_paise','created_at'];
+   do{result=await get('website',query);all.push(...result.rows.map(b=>({...b,scheduled_arrival:schedule(b).arrival,scheduled_departure:schedule(b).departure,checkout_by:schedule(b).mandatory_checkout?CHECK_OUT:''})));query.offset+=result.rows.length;}while(result.rows.length&&all.length<result.total);
+   const cols=['reference','guest_name','check_in','check_out','group_package','packed_breakfast','scheduled_arrival','scheduled_departure','checkout_by','meal_plan','meal_plan_note','room_ids','display_status','sale_amount_paise','discount_paise','net_sale_paise','received_paise','balance_paise','created_at'];
    const cell=v=>`"${String(v??'').replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')}"`;
    const csv=[cols.map(k=>k.replace('_paise','_INR')), ...all.map(b=>cols.map(k=>k.endsWith('_paise')?(b[k]===null?'':(b[k]/100).toFixed(2)):b[k]))].map(row=>row.map(cell).join(',')).join('\r\n');
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download=`Chakoram-website-bookings-${today()}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);

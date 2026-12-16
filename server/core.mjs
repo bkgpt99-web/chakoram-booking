@@ -1,4 +1,4 @@
-import {GROUP_RATE} from '../public/stay.js';
+import {GROUP_RATE,CHECK_IN,CHECK_OUT} from '../public/stay.js';
 import {stayNights} from '../public/booking-tools.js';
 import {buildKpiReport,reportRange,validateKpiCapture} from './kpi.mjs';
 import {financeFor,validatePaymentInput,MAX_PAISE} from './payments.mjs';
@@ -24,11 +24,16 @@ export function validateStay(input) {
   return input;
 }
 function timingInput(input) {
-  if(!Object.hasOwn(input,'flexible_timing'))return {};
-  if(input.flexible_timing===false)return {flexible_timing:false};
+  const meal={};
+  if(Object.hasOwn(input,'packed_breakfast')){
+    if(typeof input.packed_breakfast!=='boolean')throw new AppError('Check the packed breakfast request.');
+    meal.packed_breakfast=input.packed_breakfast;
+  }
+  if(!Object.hasOwn(input,'flexible_timing'))return meal;
+  if(input.flexible_timing===false)return {...meal,flexible_timing:false};
   if(input.flexible_timing!==true||![input.check_in_time,input.check_out_time].every(t=>typeof t==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(t)))
     throw new AppError('Choose valid check-in and checkout times.');
-  return {flexible_timing:true,check_in_time:input.check_in_time,check_out_time:input.check_out_time};
+  return {...meal,flexible_timing:true,check_in_time:input.check_in_time,check_out_time:input.check_out_time};
 }
 export function validateGuest(input) {
   validateStay(input);
@@ -46,7 +51,7 @@ export function validateGuest(input) {
 export function publicBooking(b) {
   return {id:b.id,reference:b.reference,room_type:b.group_package?'group':b.room_type||'mixed',quantity:b.room_ids.length,
     group_package:!!b.group_package,flexible_timing:!!b.flexible_timing,
-    check_in_time:b.check_in_time||'11:00',check_out_time:b.check_out_time||'08:00',stay_schedule:b.stay_schedule,
+    packed_breakfast:!!b.packed_breakfast,check_in_time:b.check_in_time||CHECK_IN,check_out_time:b.check_out_time||CHECK_OUT,stay_schedule:b.stay_schedule,
     check_in:b.check_in,check_out:b.check_out,guest_name:b.guest_name,guests:b.guests,
     total_paise:b.total_paise,deposit_paise:b.deposit_paise,paid_paise:b.paid_paise+(b.offline_received_paise||0),
     discount_paise:b.discount_paise||0,balance_paise:financeFor(b).balance_paise,
@@ -97,9 +102,10 @@ const DB_ERRORS={
   KPI_INVALID:'Check the KPI fields, dates and amounts.',
   GROUP_SIZE:'The group package reserves all six rooms. Enter 1–16 guests.',
   GROUP_LOCKED:'Group price and inclusions are fixed. Change the guest count in the original owner booking. Website bookings must keep the paid guest count and number of nights.',
+  BREAKFAST_INVALID:'Check the packed breakfast request.',
   STAY_TIME_INVALID:'Choose valid check-in and checkout times.',
-  STAY_EARLY_BLOCKED:'The room has a departure that morning. Choose check-in from 11:00 am.',
-  STAY_LATE_BLOCKED:'Another guest arrives on checkout day. Choose checkout by 8:00 am.',
+  STAY_EARLY_BLOCKED:'The room has a departure that morning. Choose check-in from 12 noon.',
+  STAY_LATE_BLOCKED:'Another guest arrives on checkout day. Choose checkout by 10:00 am.',
   KPI_RANGE:'Choose a valid reporting or availability date range.',
   KPI_BOOKED_DATE:'Original booking date must be on or before check-in and cannot be in the future.',
   KPI_STAY_STATUS:'Check the stay dates. For a no-show, cancel the reservation first to release its rooms, then mark No-show.',

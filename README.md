@@ -29,7 +29,7 @@ Open `http://127.0.0.1:8787` for the guest view and `/admin` for the sample owne
 ## 2. Create the production database and owner account
 
 1. Create a Supabase project under your own account, preferably in an Indian region if available.
-2. Open its SQL Editor, paste **database/setup.sql**, and run it once. This creates the rooms, protected tables and transactional functions. All dates start CLOSED and online sales start PAUSED. Then run **database/migrations/002_owner_push.sql** to add owner alerts. Run **supabase/migrations/** in filename order (oldest first), through **20261216121332_owner_group_stay_times.sql**. For existing installations, apply only the missing migrations.
+2. Open its SQL Editor, paste **database/setup.sql**, and run it once. This creates the rooms, protected tables and transactional functions. All dates start CLOSED and online sales start PAUSED. Then run **database/migrations/002_owner_push.sql** to add owner alerts. Run **supabase/migrations/** in filename order (oldest first), through **20261216133110_owner_breakfast_checkout.sql**. For existing installations, apply only the missing migrations.
 3. Under Authentication, create the owner user with the email you want to use and a strong password. Confirm the email through the supported invitation/confirmation flow or the owner’s dashboard control. Turn off public user sign-ups if you do not need them. Only the exact `ADMIN_EMAIL` configured below can use this application’s admin API.
 4. Retrieve the project URL and the legacy JWT-format `anon` and `service_role` API keys from the API settings. Use these legacy keys for this implementation, not the database password. They are entered only in Netlify’s private environment settings. They are not inserted into website HTML.
 5. Configure Supabase backups and data retention appropriate to your operations. CSV export is a report of up to 500 bookings, not a complete database backup.
@@ -190,10 +190,10 @@ Website payments are counted automatically. Never enter the same gateway receipt
 
 ### Group bookings and stay times
 
-For an existing installation with the discount update, apply
-`supabase/migrations/20261216121332_owner_group_stay_times.sql` once, before deploying
-the guest page, owner desk and Netlify function together. No extra settings or keys
-are required. The previous booking API remains available during the rollout.
+Apply the group booking migration (`supabase/migrations/20261216121332_owner_group_stay_times.sql`)
+followed by `supabase/migrations/20261216133110_owner_breakfast_checkout.sql` before deploying the
+guest page, owner desk and Netlify function together. Skip migrations already
+applied. No additional API keys or environment changes are required.
 
 Select **Group package · All 6 rooms** on the guest page or in **Reservations →
 Add direct / OTA booking**. The group gets five Deluxe rooms and one Premium room.
@@ -205,15 +205,25 @@ The existing online deposit percentage applies. Change owner-entered package
 dates or headcount in the reservation, and use Payments for discounts and receipts.
 Website packages keep their paid headcount and duration.
 
-All times are local (IST). New and existing bookings default to **11:00 am check-in
-and 8:00 am checkout**. Flexible times are requests. A departure on the arrival
-date in the same room rules out check-in before 11:00 am. A new guest arriving
-in a departing guest's room on the checkout date, including a full house, makes
-checkout by 8:00 am mandatory. A new stay or valid payment hold can shorten an
-existing request; cancellation or hold expiry releases its restriction. Review
-the current times in Reservations or click a calendar day for the handover list.
-The guest can refresh the booking confirmation to see any change. Confirm changes
-with the guest directly; the portal does not send an automatic timing message.
+All times are local to Port Blair (IST). Standard check-in is **12 noon** and
+checkout is **10:00 am**. The breakfast update adjusts upcoming default times
+only, preserving saved flexible requests, past arrivals and completed stays.
+
+- Morning tea starts at 6:00 am. Breakfast is served from 7:30 to 9:00 am.
+  For early departures, guests can request a packed breakfast. The owner can
+  record or clear the request in the booking, see it on the departure list,
+  and confirm a collection time with the guest. It does not change the rate.
+- Flexible times are subject to availability. Where a room is needed for
+  another guest on checkout day, checkout is by 10:00 am and the next check-in
+  is from noon. A full house with a new arrival enforces that checkout deadline.
+  The original request can apply again if the conflicting booking is cancelled
+  or its unpaid hold expires. Other available rooms can still have late checkout.
+- Open a calendar day for the schedule. When all six rooms change guests, plan
+  additional cleaning help for noon, or agree a later arrival. In **Reservations
+  → View reservation → Edit booking details**, use **Set check-in to 1:00 pm**
+  on the incoming stay, then save. The button only changes that booking.
+  Guest confirmations can be refreshed. Contact guests directly about any
+  timing changes; the portal does not send an automatic timing message.
 
 ### Payment discounts
 
