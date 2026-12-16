@@ -29,7 +29,7 @@ Open `http://127.0.0.1:8787` for the guest view and `/admin` for the sample owne
 ## 2. Create the production database and owner account
 
 1. Create a Supabase project under your own account, preferably in an Indian region if available.
-2. Open its SQL Editor, paste **database/setup.sql**, and run it once. This creates the rooms, protected tables and transactional functions. All dates start CLOSED and online sales start PAUSED. Then run **database/migrations/002_owner_push.sql** to add owner alerts. Finally run **supabase/migrations/20261116160951_owner_booking_details.sql** to enable name-only owner entry and booking edits.
+2. Open its SQL Editor, paste **database/setup.sql**, and run it once. This creates the rooms, protected tables and transactional functions. All dates start CLOSED and online sales start PAUSED. Then run **database/migrations/002_owner_push.sql** to add owner alerts. Run **supabase/migrations/** in filename order (oldest first), through **20261216121332_owner_group_stay_times.sql**. For existing installations, apply only the missing migrations.
 3. Under Authentication, create the owner user with the email you want to use and a strong password. Confirm the email through the supported invitation/confirmation flow or the owner’s dashboard control. Turn off public user sign-ups if you do not need them. Only the exact `ADMIN_EMAIL` configured below can use this application’s admin API.
 4. Retrieve the project URL and the legacy JWT-format `anon` and `service_role` API keys from the API settings. Use these legacy keys for this implementation, not the database password. They are entered only in Netlify’s private environment settings. They are not inserted into website HTML.
 5. Configure Supabase backups and data retention appropriate to your operations. CSV export is a report of up to 500 bookings, not a complete database backup.
@@ -187,6 +187,33 @@ bank or OTA receipts, or void a mistaken entry with a retained reason. Amounts a
 revisions are validated on the server; retries cannot create duplicate receipts.
 Razorpay capture/refund fields remain authoritative and unchanged by owner receipts.
 Website payments are counted automatically. Never enter the same gateway receipt twice.
+
+### Group bookings and stay times
+
+For an existing installation with the discount update, apply
+`supabase/migrations/20261216121332_owner_group_stay_times.sql` once, before deploying
+the guest page, owner desk and Netlify function together. No extra settings or keys
+are required. The previous booking API remains available during the rollout.
+
+Select **Group package · All 6 rooms** on the guest page or in **Reservations →
+Add direct / OTA booking**. The group gets five Deluxe rooms and one Premium room.
+The total is ₹2,840 × 1–16 guests × nights, even for one guest. The price includes
+breakfast, lunch, dinner, pickup and drop. All six rooms must be available every
+night online. Recording an existing external reservation still allows manually
+closed inventory, but never a conflicting stay, active hold or room out of order.
+The existing online deposit percentage applies. Change owner-entered package
+dates or headcount in the reservation, and use Payments for discounts and receipts.
+Website packages keep their paid headcount and duration.
+
+All times are local (IST). New and existing bookings default to **11:00 am check-in
+and 8:00 am checkout**. Flexible times are requests. A departure on the arrival
+date in the same room rules out check-in before 11:00 am. A new guest arriving
+in a departing guest's room on the checkout date, including a full house, makes
+checkout by 8:00 am mandatory. A new stay or valid payment hold can shorten an
+existing request; cancellation or hold expiry releases its restriction. Review
+the current times in Reservations or click a calendar day for the handover list.
+The guest can refresh the booking confirmation to see any change. Confirm changes
+with the guest directly; the portal does not send an automatic timing message.
 
 ### Payment discounts
 

@@ -55,6 +55,8 @@ export function createOwnerKpi({onError,onChange,openBooking,openPayments}){
  async function open(id){
   try{detail=await api(`/admin/booking?id=${encodeURIComponent(id)}`);$('kpi-booking-name').textContent=detail.guest_name;$('kpi-booking-stay').textContent=`${detail.reference} · ${dateLabel(detail.check_in)} – ${dateLabel(detail.check_out)} · ${detail.room_ids.join(', ')} · ${detail.status}`;
    editor.elements.guests.value=detail.guests??'';editor.elements.meal_plan.value=detail.meal_plan||'';editor.elements.meal_plan_note.value=detail.meal_plan_note||'';
+   for(const name of ['guests','meal_plan','meal_plan_note'])editor.elements[name].disabled=!!detail.group_package;
+   if(detail.group_package)$('kpi-booking-stay').textContent+=detail.owner_entry?' · Group package. Edit the guest count in Reservations.':' · Website group package. Guest count and meal plan are fixed.';
    capture.load(detail);$('kpi-booking-capture').open=true;message('kpi-booking-message','');$('kpi-booking-dialog').showModal();
   }catch(e){onError(e);}
  }

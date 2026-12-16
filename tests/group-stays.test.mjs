@@ -1,0 +1,140 @@
+import {before,beforeEach,after,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createLocalDatabase,demoGateway} from '../scripts/dev-support.mjs';
+import {createApp,validateOwnerBooking,validateGuest,hash,publicBooking} from '../server/core.mjs';
+import {clock,stayLine} from '../public/stay.js';
+
+let s,db,day;
+const rooms=['D1','D2','D3','D4','D5','P1'], policy='Test property cancellation and refund policy for a guest booking.';
+const date=n=>new Date(Date.parse(day)+86400000*n).toISOString().slice(0,10);
+const flexible={flexible_timing:true,check_in_time:'06:45',check_out_time:'15:30'};
+const manual=(ids,a,z,extra={})=>({guest_name:'TEST STAY',source:'Direct',room_ids:ids,check_in:date(a),check_out:date(z),request_key:randomUUID(),...extra});
+const stay=(guests=16)=>({group_package:true,guests,quantity:6,check_in:date(3),check_out:date(5)});
+const guest=(extra={})=>({...stay(),id:randomUUID(),reference:'CH-'+randomUUID(),request_key:randomUUID(),room_type:'group',expected_total:9088000,
+ expected_deposit:4544000,guest_name:'TEST GROUP',email:'test@example.com',phone:'+919999999999',accepted_policy:policy,accept_terms:true,token:'f'.repeat(64),token_hash:hash('f'.repeat(64)),...extra});
+const book=(...args)=>s.ownerRpc(validateOwnerBooking(manual(...args)));
+const read=b=>s.rpc('get_booking',{id:b.id});
+before(async()=>{
+ s=await createLocalDatabase();db=s.db;
+ day=(await db.query("select (now() at time zone 'Asia/Kolkata')::date::text d")).rows[0].d;
+ await db.exec('alter role service_role bypassrls');
+ await s.rpc('admin_settings',{booking_open:true,deposit_percent:50,cancellation_policy:policy,policy_reviewed:true,room_types:[{id:'deluxe',rate_paise:320000,max_guests:3},{id:'premium',rate_paise:380000,max_guests:4}]});
+});
+beforeEach(async()=>{
+ await db.exec('reset role;truncate ch_bookings,ch_rate_limits cascade');
+ await s.rpc('admin_inventory',{room_ids:rooms,start:day,end:date(40),is_open:true,note:''});
+});
+after(()=>db.close());
+test('one to sixteen people can hold all six rooms; quotes, availability and charges are authoritative',async()=>{
+ await db.exec('set role service_role');
+ const quote=(await s.rpc('availability',stay(1))).rooms[0];
+ assert.deepEqual([quote.total_paise,quote.deposit_paise,quote.available],[568000,284000,6]);
+ for(const g of [0,17])await assert.rejects(()=>s.rpc('availability',stay(g)),{code:'GROUP_SIZE'});
+ await assert.rejects(()=>s.rpc('hold',guest({quantity:5})),{code:'GROUP_SIZE'});
+ await assert.rejects(()=>s.rpc('hold',guest({expected_total:284000})),{code:'QUOTE_CHANGED'});
+ const body=guest({...flexible}),b=await s.rpc('hold',body);
+ assert.equal((await s.rpc('hold',body)).id,b.id);
+ assert.equal(b.room_ids.length,6);assert.equal(b.total_paise,9088000);
+ assert.equal(b.meal_plan,'package');assert.match(b.meal_plan_note,/breakfast, lunch, dinner, pickup and drop/i);
+ assert.equal(b.stay_schedule.arrival,'06:45');assert.equal(b.stay_schedule.departure,'15:30');
+ const ordinary=await s.rpc('availability',{...stay(1),group_package:false,quantity:1});
+ assert.ok(ordinary.rooms.every(x=>x.available===0));
+ await assert.rejects(()=>s.rpc('hold',guest()),{code:'NO_AVAILABILITY'});
+ await s.rpc('attach_order',{id:b.id,order_id:'order_group'});
+ const checked=await s.rpc('captured',{order_id:'order_group',payment_id:'pay_group',currency:'INR',amount:b.deposit_paise});
+ assert.equal(checked.status,'confirmed');assert.equal(publicBooking(checked).balance_paise,4544000);
+ assert.equal((await s.financeRpc('website_report')).rows[0].stay_schedule.departure,'15:30');
+});
+test('closed nights prevent a whole-house sale, and expired holds cannot displace a new guest',async()=>{
+ await s.rpc('admin_inventory',{room_ids:['P1'],start:date(4),end:date(4),is_open:false,note:''});
+ assert.equal((await s.rpc('availability',stay())).rooms[0].available,0);
+ await assert.rejects(()=>s.rpc('hold',guest()),{code:'NO_AVAILABILITY'});
+ await s.rpc('admin_inventory',{room_ids:['P1'],start:date(4),end:date(4),is_open:true,note:''});
+ const b=await s.rpc('hold',guest());await s.rpc('attach_order',{id:b.id,order_id:'late'});
+ await db.query("update ch_bookings set expires_at=now()-interval '1 second' where id=$1",[b.id]);
+ await book(['P1'],4,5);
+ assert.equal((await s.rpc('captured',{order_id:'late',payment_id:'late_pay',currency:'INR',amount:b.deposit_paise})).status,'payment_review');
+});
+test('full house including stayovers enforces checkout, clears on cancellation and keeps flexible preferences',async()=>{
+ const out=await book(['D1'],1,3,flexible);
+ await book(rooms.slice(1),2,5);
+ await assert.rejects(()=>book(['D1'],3,4,flexible),{code:'STAY_EARLY_BLOCKED'});
+ const sameDay=await book(['D1'],3,4);
+ assert.equal(sameDay.stay_schedule.arrival,'11:00');assert.equal(sameDay.stay_schedule.departure,'08:00');
+ const revised=await read(out);
+ assert.equal(revised.stay_schedule.full_house,true);assert.equal(revised.stay_schedule.departure,'08:00');
+ assert.match(stayLine(revised),/Mandatory checkout by 8:00 am/);
+ const dashboard=await s.ownerDashboard(day);
+ assert.equal(dashboard.bookings.find(b=>b.id===out.id).stay_schedule.mandatory_checkout,true);
+ await s.rpc('admin_cancel',{id:sameDay.id});
+ assert.equal((await read(out)).stay_schedule.departure,'15:30');
+});
+test('group rate in owner bookings changes with length and count and preserves advances, including below six guests',async()=>{
+ const req=manual(rooms,3,4,{guests:1,group_package:true,sale_amount_paise:1,advance_paise:100000});
+ const b=await s.ownerRpc(validateOwnerBooking(req));
+ assert.equal(b.sale_amount_paise,284000);
+ const edited=await s.ownerRpc(validateOwnerBooking({...req,id:b.id,revision:b.owner_revision,guests:16,check_out:date(5)}));
+ assert.equal(edited.total_paise,9088000);assert.equal(edited.sale_amount_paise,9088000);assert.equal(edited.offline_received_paise,100000);
+ await assert.rejects(()=>s.financeRpc('save_sale',{id:b.id,revision:edited.owner_revision,sale_amount_paise:1}),{code:'GROUP_LOCKED'});
+ await assert.rejects(()=>book(['D1'],2,3,{...flexible,check_in_time:'11:00'}),{code:'STAY_LATE_BLOCKED'});
+ assert.throws(()=>validateOwnerBooking({...req,guests:null}));
+ assert.throws(()=>validateOwnerBooking({...req,guests:17}));
+ assert.throws(()=>validateGuest(guest({...flexible,check_in_time:'24:00'})));
+ assert.equal(clock('00:10:00'),'12:10 am');
+});
+
+test('guest checkout, gateway verification and status use prices and times from the reservation',async()=>{
+ const site='http://localhost:9999';
+ const app=createApp({},{...s,demo:true,gateway:demoGateway(db)});
+ const call=async (path,body)=>{
+  const r=await app(new Request(site+'/api/'+path,{method:'POST',headers:{origin:site,'content-type':'application/json'},body:JSON.stringify(body)}));
+  const data=await r.json();assert.equal(r.status,200,JSON.stringify(data));return data;
+ };
+ const params={...stay(1),check_out:date(4)};
+ const [q]=(await call('availability',params)).rooms;
+ const payload=guest({...params,expected_total:q.total_paise,expected_deposit:q.deposit_paise,...flexible});
+ const checkout=await call('checkout',payload);
+ assert.equal(checkout.booking.room_type,'group');assert.equal(checkout.booking.total_paise,284000);
+ const auth={id:checkout.booking.id,token:payload.token};
+ const {booking}=await call('verify',{...auth,razorpay_order_id:checkout.order_id,razorpay_payment_id:'pay_demo_'+auth.id,razorpay_signature:'demo'});
+ assert.equal(booking.status,'confirmed');assert.equal(booking.stay_schedule.departure,'15:30');
+ await book(rooms,4,5,{guests:16,group_package:true});
+ const status=await call('status',auth);
+ assert.equal(status.booking.stay_schedule.departure,'08:00');assert.equal(status.booking.stay_schedule.full_house,true);
+ assert.equal(JSON.stringify(status).includes('TEST STAY'),false);
+});
+test('ordinary bookings keep standard defaults, support flexible times and avoid unnecessary back-to-back rooms',async()=>{
+ const b=await book(['D1'],5,6);
+ const details=await read(b);
+ assert.equal(details.stay_schedule.arrival,'11:00');assert.equal(details.stay_schedule.departure,'08:00');
+ const edited=await book(['D1'],5,6,{...flexible,id:b.id,revision:b.owner_revision});
+ assert.equal(edited.stay_schedule.departure,'15:30');
+ const normal={...stay(2),quantity:1,group_package:false,room_type:'deluxe'};
+ const [q]=(await s.rpc('availability',normal)).rooms;
+ assert.equal(q.limits.mandatory_checkout,false);
+ const held=await s.rpc('hold',guest({...normal,...flexible,expected_total:q.total_paise,expected_deposit:q.deposit_paise}));
+ assert.notEqual(held.room_ids[0],'D1');assert.equal(held.stay_schedule.departure,'15:30');
+ const turn=await book(['P1'],3,5);
+ const next=await book(['P1'],5,7);
+ assert.equal((await read(turn)).stay_schedule.mandatory_checkout,true);
+ assert.equal((await read(turn)).stay_schedule.full_house,false);
+ assert.equal((await read(next)).stay_schedule.early_blocked,true);
+ for(const role of ['anon','authenticated']){
+  await db.exec('set role '+role);
+  await assert.rejects(()=>db.query("select ch_stay_engine('admin_dashboard')"),/permission denied/);
+  await assert.rejects(()=>db.query("select ch_stay_rows('[]')"),/permission denied/);
+  await db.exec('reset role');
+ }
+});
+
+test('long packages use the full rupee amount, and timing edits keep existing deposits',async()=>{
+ const req=manual(rooms,2,32,{guests:16,group_package:true});
+ const b=await s.ownerRpc(validateOwnerBooking(req));
+ assert.equal(b.total_paise,136320000);
+ assert.equal(b.deposit_paise,68160000);
+ await db.exec("update ch_settings set deposit_percent=100 where id=1");
+ const amended=await s.ownerRpc(validateOwnerBooking({...req,...flexible,id:b.id,revision:b.owner_revision}));
+ assert.equal(amended.deposit_paise,b.deposit_paise);
+ assert.equal(amended.stay_schedule.departure,'15:30');
+});

@@ -1,3 +1,5 @@
+import {GROUP_RATE} from '../public/stay.js';
+import {stayNights} from '../public/booking-tools.js';
 import {buildKpiReport,reportRange,validateKpiCapture} from './kpi.mjs';
 import {financeFor,validatePaymentInput,MAX_PAISE} from './payments.mjs';
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -17,11 +19,22 @@ export function validateStay(input) {
       throw new AppError('Choose valid arrival and departure dates.');
   }
   for(const k of ['quantity','guests']) if(!Number.isInteger(input[k])||input[k]<1||input[k]>36) throw new AppError('Check the number of rooms and guests.');
+  if(input.group_package!==undefined&&typeof input.group_package!=='boolean')throw new AppError('Choose a valid booking type.');
+  if((input.group_package||input.room_type==='group')&&(input.quantity!==6||input.guests>16))throw new AppError('The group package reserves all six rooms for 1–16 guests.');
   return input;
+}
+function timingInput(input) {
+  if(!Object.hasOwn(input,'flexible_timing'))return {};
+  if(input.flexible_timing===false)return {flexible_timing:false};
+  if(input.flexible_timing!==true||![input.check_in_time,input.check_out_time].every(t=>typeof t==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(t)))
+    throw new AppError('Choose valid check-in and checkout times.');
+  return {flexible_timing:true,check_in_time:input.check_in_time,check_out_time:input.check_out_time};
 }
 export function validateGuest(input) {
   validateStay(input);
-  if(!['deluxe','premium'].includes(input.room_type)||!Number.isInteger(input.expected_total)||!Number.isInteger(input.expected_deposit)) throw new AppError('Search for rooms again.');
+  timingInput(input);
+  if(input.group_package!==undefined&&input.group_package!==(input.room_type==='group'))throw new AppError('Choose your package again.');
+  if(!['deluxe','premium','group'].includes(input.room_type)||!Number.isInteger(input.expected_total)||!Number.isInteger(input.expected_deposit)) throw new AppError('Search for rooms again.');
   if(!/^[0-9a-f-]{36}$/i.test(input.request_key||'')||!/^[0-9a-f]{64}$/.test(input.token||'')) throw new AppError('Refresh and try again.');
   if(typeof input.guest_name!=='string'||input.guest_name.trim().length<2||input.guest_name.length>100) throw new AppError('Enter the guest’s full name.');
   if(typeof input.email!=='string'||input.email.length>180||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) throw new AppError('Enter a valid email address.');
@@ -31,7 +44,9 @@ export function validateGuest(input) {
   return {...input,guest_name:input.guest_name.trim(),email:input.email.trim().toLowerCase(),token_hash:hash(input.token)};
 }
 export function publicBooking(b) {
-  return {id:b.id,reference:b.reference,room_type:b.room_type||'mixed',quantity:b.room_ids.length,
+  return {id:b.id,reference:b.reference,room_type:b.group_package?'group':b.room_type||'mixed',quantity:b.room_ids.length,
+    group_package:!!b.group_package,flexible_timing:!!b.flexible_timing,
+    check_in_time:b.check_in_time||'11:00',check_out_time:b.check_out_time||'08:00',stay_schedule:b.stay_schedule,
     check_in:b.check_in,check_out:b.check_out,guest_name:b.guest_name,guests:b.guests,
     total_paise:b.total_paise,deposit_paise:b.deposit_paise,paid_paise:b.paid_paise+(b.offline_received_paise||0),
     discount_paise:b.discount_paise||0,balance_paise:financeFor(b).balance_paise,
@@ -46,6 +61,7 @@ export function validateOwnerBooking(input) {
   if(!Array.isArray(room_ids)||!room_ids.length||room_ids.length>6||new Set(room_ids).size!==room_ids.length||room_ids.some(id=>typeof id!=='string'||!/^(D[1-5]|P1)$/.test(id))) throw new AppError('Select the rooms for this stay.');
   const guests=input.guests==null||input.guests===''?null:input.guests;
   validateStay({...input,quantity:room_ids.length,guests:guests??room_ids.length});
+  if(input.group_package&&guests===null)throw new AppError('Enter the number of guests for the group package.');
   const guest_name=typeof input.guest_name==='string'?input.guest_name.trim().toUpperCase():'';
   if(!guest_name||guest_name.length>100) throw new AppError('Enter the guest name (up to 100 characters).');
   const sources=['Direct','phone','walk-in','Booking.com','Agoda','Airbnb','Expedia','MMT/Goibibo','OTA','Other','website'];
@@ -68,16 +84,22 @@ export function validateOwnerBooking(input) {
   } else if(!uuid.test(input.request_key||'')||input.source==='website') throw new AppError('Reopen the booking form and try again.');
   const financial={};
   if(!input.id){
-    const sale=input.sale_amount_paise??null,advance=input.advance_paise??0;
+    const sale=input.group_package?GROUP_RATE*guests*stayNights(input.check_in,input.check_out):input.sale_amount_paise??null;
+    const advance=input.advance_paise??0;
     if((sale!==null&&(!Number.isSafeInteger(sale)||sale<0||sale>MAX_PAISE))||!Number.isSafeInteger(advance)||advance<0||advance>MAX_PAISE||(advance>0&&(sale===null||advance>sale))) throw new AppError('Enter a valid sale amount and an advance no greater than the sale.');
     Object.assign(financial,{sale_amount_paise:sale,advance_paise:advance});
   }
-  return {...financial,...plan,...(Object.hasOwn(input,'kpi')?{kpi:validateKpiCapture(input.kpi,AppError)}:{}),id:input.id||null,revision:input.revision,request_key:input.request_key,room_ids:[...room_ids].sort(),
+  return {...financial,...plan,...timingInput(input),...(Object.hasOwn(input,'group_package')?{group_package:input.group_package}:{}),...(Object.hasOwn(input,'kpi')?{kpi:validateKpiCapture(input.kpi,AppError)}:{}),id:input.id||null,revision:input.revision,request_key:input.request_key,room_ids:[...room_ids].sort(),
     check_in:input.check_in,check_out:input.check_out,guests,guest_name,
     source:input.source,email:email.trim().toLowerCase(),phone:phone.trim(),guest_note:guest_note.trim()};
 }
 const DB_ERRORS={
   KPI_INVALID:'Check the KPI fields, dates and amounts.',
+  GROUP_SIZE:'The group package reserves all six rooms. Enter 1–16 guests.',
+  GROUP_LOCKED:'Group price and inclusions are fixed. Change the guest count in the original owner booking. Website bookings must keep the paid guest count and number of nights.',
+  STAY_TIME_INVALID:'Choose valid check-in and checkout times.',
+  STAY_EARLY_BLOCKED:'The room has a departure that morning. Choose check-in from 11:00 am.',
+  STAY_LATE_BLOCKED:'Another guest arrives on checkout day. Choose checkout by 8:00 am.',
   KPI_RANGE:'Choose a valid reporting or availability date range.',
   KPI_BOOKED_DATE:'Original booking date must be on or before check-in and cannot be in the future.',
   KPI_STAY_STATUS:'Check the stay dates. For a no-show, cancel the reservation first to release its rooms, then mark No-show.',
@@ -127,7 +149,7 @@ export function createProductionServices(env) {
     return fetch(`${env.SUPABASE_URL.replace(/\/$/,'')}${path}`,{...options,signal:AbortSignal.timeout(12000)});
   };
   const rpc=async(action,input={})=>{
-    const r=await supabase('/rest/v1/rpc/ch_engine',{method:'POST',headers:{'Content-Type':'application/json',
+    const r=await supabase('/rest/v1/rpc/ch_stay_engine',{method:'POST',headers:{'Content-Type':'application/json',
       apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:`Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`},
       body:JSON.stringify({p_action:action,p_input:input})});
     const data=await r.json(); if(!r.ok) throw dbError(data.message||''); return data;

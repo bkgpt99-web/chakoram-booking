@@ -19,7 +19,8 @@ export async function createLocalDatabase(path){
   await db.exec(await readFile(new URL('../supabase/migrations/20261127013640_owner_kpi_dashboard.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261129150357_owner_ota_cm_exemption.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261215002618_owner_payment_discounts.sql',import.meta.url),'utf8'));
-  const rpc=async(action,input={})=>{try{const r=await db.query('select ch_engine($1,$2::jsonb) as result',[action,JSON.stringify(input)]);return r.rows[0].result;}catch(e){throw dbError(e.message);}};
+  await db.exec(await readFile(new URL('../supabase/migrations/20261216121332_owner_group_stay_times.sql',import.meta.url),'utf8'));
+  const rpc=async(action,input={})=>{try{const r=await db.query('select ch_stay_engine($1,$2::jsonb) as result',[action,JSON.stringify(input)]);return r.rows[0].result;}catch(e){throw dbError(e.message);}};
   const pushRpc=async(action,input={})=>{try{const r=await db.query('select ch_push($1,$2::jsonb) as result',[action,JSON.stringify(input)]);return r.rows[0].result;}catch(e){throw pushDatabaseError(e);}};
   const ownerRpc=async(input)=>{try{const r=await db.query('select ch_kpi_owner_booking($1::jsonb) as result',[JSON.stringify(input)]);return r.rows[0].result;}catch(e){throw dbError(e.message);}};
   const ownerDashboard=async(month)=>{const r=await db.query('select ch_owner_dashboard($1::date) as result',[month]);return r.rows[0].result;};

@@ -1,3 +1,4 @@
+import {stayLine,schedule} from './stay.js?v=group-20261216';
 import {attachKpiCapture} from './kpi-capture.js?v=discount-20261215';
 import {mealPlanLabel,stayNights} from './booking-tools.js';
 import {attachSaleCalculator} from './owner-calculator.js';
@@ -37,7 +38,7 @@ export function createOwnerPayments({onError,onChange,openBooking,showTab}){
  function rows(type,r){
   $(`${type}-list`).innerHTML=r.rows.length?r.rows.map(b=>{
    const unpriced=b.sale_amount_paise===null;
-   return `<article class="collection-row"><div class="collection-guest"><h3>${esc(b.guest_name)}</h3><p>${dateLabel(b.check_in)} → ${dateLabel(b.check_out)}</p><p>${esc(b.room_ids.join(', '))} · ${esc(b.reference)} · ${esc(b.source)}</p><p>${esc(mealPlanLabel(b.meal_plan,b.meal_plan_note))}</p>${type==='website'?`<span class="badge">${esc(b.display_status.replaceAll('_',' '))}</span>`:''}</div><dl class="collection-amounts"><div><dt>Net sale</dt><dd>${unpriced?'Not entered':money(b.net_sale_paise)}</dd>${b.discount_paise?`<small>Discount ${money(b.discount_paise)}</small>`:''}</div><div><dt>Received</dt><dd>${money(b.received_paise)}</dd></div><div><dt>${b.status==='confirmed'?'Balance due':'Unpaid amount'}</dt><dd class="balance-amount">${unpriced?'—':money(b.balance_paise)}</dd></div></dl><button class="button ${type==='website'?'secondary ':''}small" data-payment="${esc(b.id)}">${unpriced?'Enter sale amount':b.balance_paise>0&&b.status==='confirmed'?'Collect payment':'Payment details'}</button></article>`;
+   return `<article class="collection-row"><div class="collection-guest"><h3>${esc(b.guest_name)}</h3><p>${dateLabel(b.check_in)} → ${dateLabel(b.check_out)}</p><p>${esc(b.room_ids.join(', '))} · ${esc(b.reference)} · ${esc(b.source)}</p><p>${esc(stayLine(b))}</p><p>${esc(mealPlanLabel(b.meal_plan,b.meal_plan_note))}</p>${type==='website'?`<span class="badge">${esc(b.display_status.replaceAll('_',' '))}</span>`:''}</div><dl class="collection-amounts"><div><dt>Net sale</dt><dd>${unpriced?'Not entered':money(b.net_sale_paise)}</dd>${b.discount_paise?`<small>Discount ${money(b.discount_paise)}</small>`:''}</div><div><dt>Received</dt><dd>${money(b.received_paise)}</dd></div><div><dt>${b.status==='confirmed'?'Balance due':'Unpaid amount'}</dt><dd class="balance-amount">${unpriced?'—':money(b.balance_paise)}</dd></div></dl><button class="button ${type==='website'?'secondary ':''}small" data-payment="${esc(b.id)}">${unpriced?'Enter sale amount':b.balance_paise>0&&b.status==='confirmed'?'Collect payment':'Payment details'}</button></article>`;
   }).join(''):`<div class="empty-state">${type==='payments'?'No pending collections match this view.':'No guest website bookings match these filters.'}</div>`;
   const count=r.rows.length;
   $(`${type}-page`).textContent=r.total?`${r.offset+1}–${r.offset+count} of ${r.total}`:'0 reservations';
@@ -109,11 +110,12 @@ export function createOwnerPayments({onError,onChange,openBooking,showTab}){
   detail=result.booking;receiptKey=crypto.randomUUID();selectedReceipt=null;
   const b=detail,editable=b.status==='confirmed',website=b.source==='website'&&!b.owner_entry;
   $('payment-guest').textContent=b.guest_name;$('payment-stay').textContent=`${b.reference} · ${dateLabel(b.check_in)} – ${dateLabel(b.check_out)} · ${b.room_ids.join(', ')} · ${b.source} · ${stayNights(b.check_in,b.check_out)} nights · ${mealPlanLabel(b.meal_plan,b.meal_plan_note)}`;
+  $('payment-stay').textContent+=' · '+stayLine(b);
   $('payment-detail-summary').innerHTML=[['Original sale',b.sale_amount_paise===null?'Not entered':money(b.sale_amount_paise)],
    ...(b.discount_paise?[['Discount',money(b.discount_paise)],['Net sale',money(b.net_sale_paise)]]:[]),['Received',money(b.received_paise)],['Balance',b.balance_paise===null?'Enter sale amount':money(b.balance_paise)]]
    .map(([label,value])=>`<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('');
   $('payment-account-note').textContent=`Razorpay received (after refunds): ${money(b.gateway_received_paise)}. Recorded separately: ${money(b.offline_received_paise)}.${b.credit_paise?` Credit above the sale amount: ${money(b.credit_paise)}.`:''}${!editable?' This reservation is not confirmed. No new payments can be entered.':''}`;
-  const price=$('payment-sale-form');price.hidden=website||!editable;price.elements.sale.value=b.sale_amount_paise===null?'':(b.sale_amount_paise/100).toFixed(2);calculator.reset();kpiCapture.load(b);
+  const price=$('payment-sale-form');price.hidden=website||!editable||b.group_package;price.elements.sale.value=b.sale_amount_paise===null?'':(b.sale_amount_paise/100).toFixed(2);calculator.reset();kpiCapture.load(b);
   form.hidden=!editable||!b.balance_paise;form.reset();
   fields.amount.max=fields.discount.max=(b.balance_paise/100).toFixed(2);
   preview();renderLedger(result);
@@ -173,8 +175,8 @@ export function createOwnerPayments({onError,onChange,openBooking,showTab}){
  $('export-website').onclick=()=>busy($('export-website'),async()=>{
   try{
    const query={...filters('website'),limit:100,offset:0},all=[];let result;
-   do{result=await get('website',query);all.push(...result.rows);query.offset+=result.rows.length;}while(result.rows.length&&all.length<result.total);
-   const cols=['reference','guest_name','check_in','check_out','meal_plan','meal_plan_note','room_ids','display_status','sale_amount_paise','discount_paise','net_sale_paise','received_paise','balance_paise','created_at'];
+   do{result=await get('website',query);all.push(...result.rows.map(b=>({...b,scheduled_arrival:schedule(b).arrival,scheduled_departure:schedule(b).departure,checkout_by:schedule(b).mandatory_checkout?'08:00':''})));query.offset+=result.rows.length;}while(result.rows.length&&all.length<result.total);
+   const cols=['reference','guest_name','check_in','check_out','group_package','scheduled_arrival','scheduled_departure','checkout_by','meal_plan','meal_plan_note','room_ids','display_status','sale_amount_paise','discount_paise','net_sale_paise','received_paise','balance_paise','created_at'];
    const cell=v=>`"${String(v??'').replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')}"`;
    const csv=[cols.map(k=>k.replace('_paise','_INR')), ...all.map(b=>cols.map(k=>k.endsWith('_paise')?(b[k]===null?'':(b[k]/100).toFixed(2)):b[k]))].map(row=>row.map(cell).join(',')).join('\r\n');
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download=`Chakoram-website-bookings-${today()}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
