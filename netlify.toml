@@ -14,9 +14,24 @@
   to = "/admin.html"
   status = 200
 
+[[redirects]]
+  from = "/guest"
+  to = "/guest.html"
+  status = 200
+
+[[headers]]
+  for = "/guest*"
+  [headers.values]
+    Cache-Control = "no-store"
+    Cross-Origin-Opener-Policy = "same-origin"
+    Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex, nofollow"
+
 [[headers]]
   for = "/*"
   [headers.values]
+    Strict-Transport-Security = "max-age=31536000"
+    X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"

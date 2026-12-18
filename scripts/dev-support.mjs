@@ -23,6 +23,8 @@ export async function createLocalDatabase(path){
   await db.exec(await readFile(new URL('../supabase/migrations/20261216133110_owner_breakfast_checkout.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261216140115_group_minimum_twelve.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261216143655_group_minimum_nightly_price.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261218014741_guest_access_room_only.sql',import.meta.url),'utf8'));
+  const guestRpc=async(action,input={})=>(await db.query('select ch_guest_access($1,$2::jsonb) as result',[action,JSON.stringify(input)])).rows[0].result;
   const rpc=async(action,input={})=>{try{const r=await db.query('select ch_stay_engine($1,$2::jsonb) as result',[action,JSON.stringify(input)]);return r.rows[0].result;}catch(e){throw dbError(e.message);}};
   const pushRpc=async(action,input={})=>{try{const r=await db.query('select ch_push($1,$2::jsonb) as result',[action,JSON.stringify(input)]);return r.rows[0].result;}catch(e){throw pushDatabaseError(e);}};
   const ownerRpc=async(input)=>{try{const r=await db.query('select ch_kpi_owner_booking($1::jsonb) as result',[JSON.stringify(input)]);return r.rows[0].result;}catch(e){throw dbError(e.message);}};
@@ -31,7 +33,7 @@ export async function createLocalDatabase(path){
   const paymentReminderRpc=async(action,input={})=>(await db.query('select ch_payment_push($1,$2::jsonb) as result',[action,JSON.stringify(input)])).rows[0].result;
   const wallRpc=async(action,input={})=>{try{return (await db.query('select ch_wall($1,$2::jsonb) as result',[action,JSON.stringify(input)])).rows[0].result;}catch(e){throw dbError(e.message);}};
   const kpiRpc=async(action,input={})=>{try{return (await db.query('select ch_kpi($1,$2::jsonb) as result',[action,JSON.stringify(input)])).rows[0].result;}catch(e){throw dbError(e.message);}};
-  return {db,kpiRpc,rpc,pushRpc,ownerRpc,ownerDashboard,financeRpc,paymentReminderRpc,wallRpc};
+  return {db,guestRpc,kpiRpc,rpc,pushRpc,ownerRpc,ownerDashboard,financeRpc,paymentReminderRpc,wallRpc};
 }
 export async function seedDemo(db){
   await db.exec(`update ch_settings set booking_open=true,policy_reviewed=true,

@@ -86,6 +86,10 @@ export function timingControl(root,{owner=false}={}){
    arrival.value=s.arrival.slice(0,5);departure.value=s.departure.slice(0,5);
    rules=limits;update();
   },
+  breakfast(included){
+   el('.meal-service').hidden=!included;
+   if(!included){packed.checked=false;update();}
+  },
   limits(next){rules=next;update();},
   read(){
    return {flexible_timing:flex.checked,packed_breakfast:packed.checked,

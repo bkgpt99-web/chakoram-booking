@@ -48,3 +48,35 @@
 .stay-timing .shift-hint p{margin-top:0}
 .shift-hint button{color:#714100;text-decoration:underline;margin-top:5px}
 .breakfast-badge{display:inline-block;margin:4px;padding:3px 7px;font-weight:600}
+
+/* Plans share the same physical rooms. Keep totals beside the inclusions. */
+.guest-nav{display:flex;gap:24px;align-items:center}
+.guest-nav .button{background:transparent;color:var(--forest);border-color:#92a69a;white-space:nowrap}
+.guest-nav .button:hover{background:#edf3e9}
+.plan-option{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:15px;align-items:center;border-top:1px solid var(--line);padding:16px 0}
+.plan-option h4,.plan-option p,.plan-caption{margin:0}
+.plan-option h4{font-size:17px;color:var(--forest)}
+.plan-option h4 span{display:inline-block;background:#e4efe3;color:#1b5841;font-size:12px;font-weight:650;margin-left:8px;border-radius:15px;padding:3px 9px}
+.plan-option p,.plan-caption{font-size:13px;color:#59665d}
+.plan-option p{margin-top:5px;max-width:275px}
+.plan-price{display:grid;justify-items:end;gap:7px}
+.plan-price strong{font-size:21px;line-height:1.2;font-variant-numeric:tabular-nums}
+.plan-price .button{min-height:40px;padding:7px 15px}
+.plan-price .secondary{border-color:#759888}
+.plan-caption{padding-top:12px;border-top:1px solid var(--line)}
+.guest-pass{background:#ebf3e9;padding:16px;border:1px solid #cedfcf;border-radius:12px;margin:16px 0;font-size:14px;color:var(--forest);overflow-wrap:anywhere}
+.guest-pass p{margin:6px 0 10px}
+.guest-pass b{font-family:ui-monospace,monospace;font-size:16px}
+.guest-pass strong{display:block;margin-bottom:7px;font-weight:650}
+@media(max-width:680px){
+ .guest-nav .quiet-link{display:none}.guest-nav .button{padding:8px 12px}
+ .site-header:has(.guest-nav){gap:8px;padding-inline:16px}
+ .plan-option{gap:8px}.plan-price strong{font-size:19px}
+ .plan-option h4 span{margin-left:4px;padding-inline:6px}
+ .plan-price .button{min-height:44px}
+ .guest-pass b{display:block}
+}
+@media(max-width:360px){.site-header:has(.guest-nav) .brand small{letter-spacing:.6px}.guest-nav .button{font-size:13px;padding-inline:8px}.plan-option h4 span{display:table;margin:4px 0 0}}
+#confirmation-pass a{display:inline-block;margin:6px 0 0 8px;font-weight:650}
+#confirmation-pass span{display:block;margin:8px 0}
+@media print{#confirmation-pass,.guest-pass{display:none!important}}

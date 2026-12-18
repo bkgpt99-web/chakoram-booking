@@ -26,10 +26,25 @@ npm run dev
 
 Open `http://127.0.0.1:8787` for the guest view and `/admin` for the sample owner desk. Click **Open sample booking desk**. No password or payment account is required for this local-only simulation. The development server binds only to 127.0.0.1. Local preview data lives in `.local-db/` and is excluded from deployment. Delete that folder to reset sample bookings. The sample cancellation policy is deliberately marked as a sample and is never seeded into the production database.
 
+### Guest login and individual rates
+
+At /guest a guest uses the Chakoram reference and private code for **one** confirmed reservation. There is no public signup or name / phone search. The owner signs in separately. Guests see their first name, dates, times, room mix, meal plan, and, for priced direct bookings, the balance. They cannot change the booking, request a refund or make a second payment from this page. OTA settlement figures, contact data, owner notes, ledger entries and gateway IDs are not displayed.
+
+- After web payment, reveal the code on the confirmation before closing it. It is omitted from printouts. A new confirmed stay created by the owner, including an OTA booking, needs no email or mobile number for login.
+- Owner → Reservations → View reservation → Guest login. Verify the primary guest through an established channel before sharing. Send the reference and link separately from the private code. Anyone holding both can view that stay. This is booking-level access, not two-factor authentication.
+- Replace code or Disable access immediately invalidates the old code, existing sessions and the original checkout access. After a replacement only the owner can issue the new code. A changed primary guest or cancellation invalidates access. The server stops accepting logins after the seventh calendar day following checkout (India time).
+- Guest sessions expire after 20 minutes. Sign out on shared devices. Session tokens are random; only their hashes are saved. The original checkout proof is an HttpOnly cookie usable for at most 30 minutes. No access code is placed in a URL. Login attempts are limited by IP and booking reference. Both new tables use RLS and the API runs on the server. No guest SMS or email delivery service is required.
+
+**Room only (EP)** is 15% below Standard (CP) initially. Set the percentage in Owner → Settings → Base rates & guest limits → Save booking rules. EP excludes breakfast, pickup and drop. Standard includes breakfast and airport or Haddo Jetty transfers. Each room's applicable seasonal or base price is discounted per night and rounded to a paise, then multiplied by quantity. The database verifies the total and required advance during checkout. The plan is stored with the reservation; an EP rate is not a second payment concession. Existing stays and the whole-property package are not repriced.
+
+When entering a new EP booking in the desk, selecting rooms and dates quotes the combined stay. A blank direct sale amount fills automatically. Custom sales stay editable. For OTAs enter the contracted amount or press Use Room only price. Editing an existing sale still uses Payment details.
+
+Deploy the database migration before the new website files. Keep the guest and owner pages on the booking subdomain. The main website links to https://book.chakoramhomestay.in/guest without any credentials.
+
 ## 2. Create the production database and owner account
 
 1. Create a Supabase project under your own account, preferably in an Indian region if available.
-2. Open its SQL Editor, paste **database/setup.sql**, and run it once. This creates the rooms, protected tables and transactional functions. All dates start CLOSED and online sales start PAUSED. Then run **database/migrations/002_owner_push.sql** to add owner alerts. Run **supabase/migrations/** in filename order (oldest first), through **20261216143655_group_minimum_nightly_price.sql**. For existing installations, apply only the missing migrations.
+2. Open its SQL Editor, paste **database/setup.sql**, and run it once. This creates the rooms, protected tables and transactional functions. All dates start CLOSED and online sales start PAUSED. Then run **database/migrations/002_owner_push.sql** to add owner alerts. Run **supabase/migrations/** in filename order (oldest first), through **20261218014741_guest_access_room_only.sql**. For existing installations, apply only the missing migrations.
 3. Under Authentication, create the owner user with the email you want to use and a strong password. Confirm the email through the supported invitation/confirmation flow or the owner’s dashboard control. Turn off public user sign-ups if you do not need them. Only the exact `ADMIN_EMAIL` configured below can use this application’s admin API.
 4. Retrieve the project URL and the legacy JWT-format `anon` and `service_role` API keys from the API settings. Use these legacy keys for this implementation, not the database password. They are entered only in Netlify’s private environment settings. They are not inserted into website HTML.
 5. Configure Supabase backups and data retention appropriate to your operations. CSV export is a report of up to 500 bookings, not a complete database backup.
@@ -70,7 +85,7 @@ Use the Netlify UI to set environment variables with **Functions** scope. Do not
 | `RAZORPAY_KEY_ID` | Test key first; live key only for launch |
 | `RAZORPAY_KEY_SECRET` | Matching private Razorpay secret |
 | `RAZORPAY_WEBHOOK_SECRET` | A strong, separate secret you also enter for the Razorpay webhook |
-| `RATE_LIMIT_SECRET` | A random 32-byte or longer secret used to hash rate-limit identifiers |
+| `RATE_LIMIT_SECRET` | A random 32-byte or longer server secret used to hash rate-limit identifiers and derive domain-separated guest codes. Rotating it changes existing codes. |
 | `PAYMENT_MODE` | `test` initially; `live` at launch |
 | `CHECKOUT_ENABLED` | `false` initially; `true` after setup and testing |
 

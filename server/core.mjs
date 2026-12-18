@@ -1,3 +1,4 @@
+import {guestAccess} from './guest-access.mjs';
 import {groupNightly,GROUP_MIN,GROUP_MAX,CHECK_IN,CHECK_OUT} from '../public/stay.js';
 import {stayNights} from '../public/booking-tools.js';
 import {buildKpiReport,reportRange,validateKpiCapture} from './kpi.mjs';
@@ -38,9 +39,13 @@ function timingInput(input) {
 export function validateGuest(input) {
   validateStay(input);
   timingInput(input);
+  const group=input.room_type==='group';
+  if(input.rate_plan!==undefined&&!(group?input.rate_plan==='package':['ep','cp'].includes(input.rate_plan)))
+    throw new AppError('Choose a valid rate plan.');
+  if(input.rate_plan==='ep'&&input.packed_breakfast)throw new AppError('Room only does not include breakfast.');
   if(input.group_package!==undefined&&input.group_package!==(input.room_type==='group'))throw new AppError('Choose your package again.');
   if(!['deluxe','premium','group'].includes(input.room_type)||!Number.isInteger(input.expected_total)||!Number.isInteger(input.expected_deposit)) throw new AppError('Search for rooms again.');
-  if(!/^[0-9a-f-]{36}$/i.test(input.request_key||'')||!/^[0-9a-f]{64}$/.test(input.token||'')) throw new AppError('Refresh and try again.');
+  if(typeof input.token!=='string'||typeof input.request_key!=='string'||!/^[0-9a-f-]{36}$/i.test(input.request_key||'')||!/^[0-9a-f]{64}$/.test(input.token||'')) throw new AppError('Refresh and try again.');
   if(typeof input.guest_name!=='string'||input.guest_name.trim().length<2||input.guest_name.length>100) throw new AppError('Enter the guest’s full name.');
   if(typeof input.email!=='string'||input.email.length>180||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) throw new AppError('Enter a valid email address.');
   if(typeof input.phone!=='string'||!/^\+?[0-9 ()-]{7,22}$/.test(input.phone)) throw new AppError('Enter a valid phone number with country code.');
@@ -50,6 +55,7 @@ export function validateGuest(input) {
 }
 export function publicBooking(b) {
   return {id:b.id,reference:b.reference,room_type:b.group_package?'group':b.room_type||'mixed',quantity:b.room_ids.length,
+    meal_plan:b.meal_plan||(!b.owner_entry&&b.source==='website'?'cp':null),
     group_package:!!b.group_package,flexible_timing:!!b.flexible_timing,
     packed_breakfast:!!b.packed_breakfast,check_in_time:b.check_in_time||CHECK_IN,check_out_time:b.check_out_time||CHECK_OUT,stay_schedule:b.stay_schedule,
     check_in:b.check_in,check_out:b.check_out,guest_name:b.guest_name,guests:b.guests,
@@ -99,6 +105,8 @@ export function validateOwnerBooking(input) {
     source:input.source,email:email.trim().toLowerCase(),phone:phone.trim(),guest_note:guest_note.trim()};
 }
 const DB_ERRORS={
+  INVALID_ROOM_DISCOUNT:'Choose a room only discount from 1 to 99%.',
+  INVALID_RATE_PLAN:'Choose a valid plan. Room only excludes breakfast and transfers.',
   KPI_INVALID:'Check the KPI fields, dates and amounts.',
   GROUP_SIZE:'The group package reserves all six rooms. Enter 1–16 guests.',
   GROUP_LOCKED:'Group price and inclusions are fixed. Change the guest count in the original owner booking. Website bookings must keep the paid guest count and number of nights.',
@@ -203,12 +211,13 @@ export function createProductionServices(env) {
     if(!r.ok) throw new AppError('The payment service is temporarily unavailable. Please try again.',502,'PAYMENT_SERVICE');
     return data;
   };
-  return {rpc,auth,gateway,pushRpc,ownerRpc,ownerDashboard,financeRpc,paymentReminderRpc,wallRpc,kpiRpc};
+  return {rpc,auth,gateway,guestRpc:paymentService('ch_guest_access'),pushRpc,ownerRpc,ownerDashboard,financeRpc,paymentReminderRpc,wallRpc,kpiRpc};
 }
 
 export function createApp(env,services) {
   const {rpc,auth,gateway}=services;
   const demo=services.demo===true;
+  const guests=guestAccess(env,services,AppError);
   const ready=()=>demo||(env.CHECKOUT_ENABLED==='true'&&!!env.RAZORPAY_WEBHOOK_SECRET&&
     !!env.RATE_LIMIT_SECRET&&!!env.RAZORPAY_KEY_SECRET&&
     (env.PAYMENT_MODE==='live'?env.RAZORPAY_KEY_ID?.startsWith('rzp_live_'):env.RAZORPAY_KEY_ID?.startsWith('rzp_test_')));
@@ -218,6 +227,15 @@ export function createApp(env,services) {
     const respond=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
     const cookies=Object.fromEntries((request.headers.get('cookie')||'').split(';').map(p=>p.trim().split(/=(.*)/s).slice(0,2)).filter(p=>p.length===2));
     const setCookie=(name,value,maxAge)=>headers.append('Set-Cookie',`${name}=${value}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${demo?'':'; Secure'}`);
+    // The page keeps only a per-tab ID to resume an interrupted checkout.
+    // The matching proof lives in an HttpOnly, host-only cookie.
+    const checkoutName=demo?'ch_checkout':'__Host-ch_checkout';
+    const checkoutCookie=(raw='',ttl=0)=>headers.append('Set-Cookie',
+      checkoutName+'='+raw+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+ttl+(demo?'':'; Secure'));
+    const proof=input=>{
+      const [id,token]=(cookies[checkoutName]||'').split('.');
+      return (input.token===undefined&&id===input.id)?{...input,token}:input;
+    };
     const sessionCookies=data=>{setCookie('ch_access',data.access_token,3600);setCookie('ch_refresh',data.refresh_token,86400*7);};
     const requireAdmin=async()=>{
       if(demo&&cookies.ch_access==='local-demo') return {email:'owner@local-demo'};
@@ -232,15 +250,16 @@ export function createApp(env,services) {
       if(!user?.email_confirmed_at||user.email?.toLowerCase()!==env.ADMIN_EMAIL?.trim().toLowerCase()) throw new AppError('This account cannot manage Chakoram bookings.',403,'FORBIDDEN');
       return user;
     };
-    const rateLimit=async(scope,limit,seconds)=>{
+    const rateLimit=async(scope,limit,seconds,identity)=>{
       if(demo) return;
       if(!env.RATE_LIMIT_SECRET) throw new AppError('The booking service is being configured.',503,'NOT_CONFIGURED');
-      const ip=context.ip||'unknown';
+      const ip=identity||context.ip||'unknown';
       const result=await rpc('rate_limit',{key:hmac(`${scope}:${ip}`,env.RATE_LIMIT_SECRET),limit,seconds});
       if(!result.allowed) throw new AppError('Too many attempts. Please wait a few minutes before trying again.',429,'RATE_LIMITED');
     };
-    const getBooking=async(body)=>{
-      if(!/^[0-9a-f-]{36}$/i.test(body.id||'')||!/^[0-9a-f]{64}$/.test(body.token||'')) throw new AppError('Booking link is invalid.',404);
+    const getBooking=async(input)=>{
+      const body=proof(input);
+      if(typeof body.id!=='string'||typeof body.token!=='string'||!/^[0-9a-f-]{36}$/i.test(body.id)||!/^[0-9a-f]{64}$/.test(body.token)) throw new AppError('Booking link is invalid.',404);
       const b=await rpc('get_booking',{id:body.id});
       if(!equal(b.token_hash,hash(body.token))) throw new AppError('Booking not found.',404);
       return b;
@@ -280,6 +299,15 @@ export function createApp(env,services) {
         try {body=JSON.parse(raw);} catch {throw new AppError('Invalid request.');}
         if(!body||Array.isArray(body)||typeof body!=='object') throw new AppError('Invalid request.');
       }
+      if(path.startsWith('/api/guest/')&&request.method==='POST'){
+        if(path==='/api/guest/forget-checkout'){
+          if(typeof body.id==='string'&&cookies[checkoutName]?.startsWith(body.id+'.'))checkoutCookie();
+          return respond({ok:true});
+        }
+        const result=await guests.route({path,body:path==='/api/guest/confirmation'?proof(body):body,cookies,headers,rateLimit});
+        if(path==='/api/guest/login'||path==='/api/guest/logout')checkoutCookie();
+        return respond(result);
+      }
       if(path==='/api/config'&&request.method==='GET') {
         const cfg=await rpc('config'); return respond({...cfg,checkout_ready:ready(),demo,payment_mode:demo?'demo':env.PAYMENT_MODE||'test'});
       }
@@ -292,6 +320,7 @@ export function createApp(env,services) {
         await rateLimit('checkout',6,900);
         const input=validateGuest(body); const id=randomUUID();
         let b=await rpc('hold',{...input,id,reference:`CH-${id.replaceAll('-','').slice(0,12).toUpperCase()}`});
+        if(['held','confirmed'].includes(b.status))checkoutCookie(b.id+'.'+input.token,1800);
         if(b.status==='confirmed') return respond({booking:publicBooking(b)});
         if(b.status!=='held') throw new AppError('This booking is no longer open for payment. Search again.',409);
         if(!b.order_id) {
@@ -324,6 +353,15 @@ export function createApp(env,services) {
       }
       if(path.startsWith('/api/admin/')) {
         const user=await requireAdmin();
+        if(request.method==='POST'&&path==='/api/admin/guest-access')
+          return respond(await guests.manage(body));
+        if(request.method==='POST'&&path==='/api/admin/room-only-quote'){
+          if(!Array.isArray(body.room_ids)||body.room_ids.length<1||body.room_ids.length>6||
+            body.room_ids.some(id=>typeof id!=='string'||!/^(D[1-5]|P1)$/.test(id))||
+            !(stayNights(body.check_in,body.check_out)>0&&stayNights(body.check_in,body.check_out)<=30))
+            throw new AppError('Choose rooms and stay dates to see a rate.');
+          return respond(await rpc('owner_ep_quote',{room_ids:body.room_ids,check_in:body.check_in,check_out:body.check_out}));
+        }
         if(path==='/api/admin/session'&&request.method==='GET') return respond({email:user.email,demo,checkout_ready:ready(),payment_mode:demo?'demo':env.PAYMENT_MODE});
         if(path==='/api/admin/logout'&&request.method==='POST') {
           if(!demo&&cookies.ch_access) await auth('logout','POST',{},cookies.ch_access).catch(()=>{});

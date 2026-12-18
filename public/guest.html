@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Guest login | Chakoram Homestay</title>
+  <link rel="icon" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/styles.css?v=guest-20261218">
+  <link rel="stylesheet" href="/my-stay.css?v=guest-20261218">
+  <script type="module" src="/my-stay.js?v=guest-20261218"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="https://chakoramhomestay.in"><span class="brand-mark">C</span><span>CHAKORAM<small>HOMESTAY · PORT BLAIR</small></span></a>
+    <a class="button secondary small" href="/">Book a stay</a>
+  </header>
+  <main class="portal">
+    <p id="portal-state" role="status" class="muted">Checking your session…</p>
+    <section id="entry" class="portal-card" hidden aria-labelledby="guest-title">
+      <div class="welcome">
+        <p class="eyebrow">CHAKORAM HOMESTAY</p>
+        <h1 id="guest-title">Guest login</h1>
+        <p>Check your stay dates, arrival time and what’s included in your booking.</p>
+        <svg class="islands" aria-hidden="true" viewBox="0 0 410 176" fill="none">
+          <circle cx="267" cy="83" r="46" fill="#f5d49b"/>
+          <path d="M0 89Q46 60 94 80T183 91Q209 88 235 97T323 92Q379 64 410 70V176H0Z" fill="#467567"/>
+          <path d="M0 89Q32 75 86 98T183 110Q206 101 260 116Q328 109 362 91T410 86V176H0Z" fill="#285e51"/>
+          <path d="M0 121H410V176H0Z" fill="#204f44"/>
+          <g stroke="#f5d49b" stroke-linecap="round">
+            <path d="M230 126H305M244 131H296M234 136H271M257 141H282M241 147H255M268 151H277M245 158H259"/>
+            <path d="M24 137H123M113 144H164M63 154H97M309 147H333M357 133H389" opacity=".5"/>
+            <path d="M124 38Q133 34 139 42Q141 34 154 32M166 59Q173 56 177 61Q180 55 188 55M186 26Q191 26 195 31Q198 24 207 25" stroke-width="2"/>
+          </g>
+        </svg>
+      </div>
+      <form id="guest-login" method="post" autocomplete="off">
+        <label for="reference">Booking reference</label>
+        <input id="reference" name="reference" autocapitalize="characters" spellcheck="false" placeholder="CH-…" required maxlength="24" aria-describedby="ref-help">
+        <p class="input-note" id="ref-help">Use your Chakoram reference, even if you booked elsewhere.</p>
+        <label for="private-code">Private code</label>
+        <div class="code-field"><input id="private-code" type="password" name="code" required maxlength="24" placeholder="XXXX-XXXX-XXXX" spellcheck="false" autocomplete="off"><button id="reveal" class="text-button" type="button" aria-controls="private-code" aria-pressed="false">Show</button></div>
+        <p id="login-error" class="notice error" role="alert" hidden></p>
+        <button class="button" id="open-stay" type="submit">View my stay →</button>
+        <details class="policy-details"><summary>Where do I find my code?</summary>
+          <p>Check your booking confirmation or the message from Chakoram. For an older or travel agency booking, ask us for your reference and code.</p>
+          <a href="https://wa.me/917679877907?text=Hello%20Chakoram%2C%20please%20help%20me%20access%20my%20booking.">Ask Chakoram on WhatsApp</a>
+        </details>
+      </form>
+    </section>
+    <section class="stay-view" aria-label="My booking" id="stay-view" hidden>
+      <div class="stay-top"><strong>Chakoram Homestay · Port Blair</strong><button class="text-button" id="leave">Sign out</button></div>
+      <div id="stay-details" tabindex="-1"></div>
+      <div class="stay-actions">
+        <button class="button" id="print-stay">Print / Save PDF</button>
+        <button class="button secondary" id="refresh-stay">Refresh</button>
+        <a class="text-button" href="https://wa.me/917679877907">Contact Chakoram</a>
+      </div>
+      <p class="small muted expiry">For your privacy, you’ll be signed out after 20 minutes.</p>
+    </section>
+    <noscript>Please enable JavaScript to sign in or call Chakoram.</noscript>
+  </main>
+  <footer><span>Friends Colony, Minnie Bay · Port Blair</span><a href="tel:+917679877907">+91 76798 77907</a></footer>
+</body>
+</html>
