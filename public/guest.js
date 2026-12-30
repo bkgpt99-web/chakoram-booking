@@ -48,7 +48,7 @@ function roomRates(r,stay,data,available,bookable){
  if(!available)return '<div class="room-price"><strong class="sold-out">'+(r.fits?'No room for these dates':'More rooms needed')+'</strong><a class="button secondary" href="https://wa.me/917679877907">Enquire</a></div>';
  const variant=(quote,ep)=>`
  <div class="plan-option">
-  <div><h4>${ep?'Room only':'Standard'}${ep?'<span>'+quote.percent+'% off</span>':''}</h4>
+    <div><h4>${ep?'Room Only':'Standard Plan'}</h4>
     <p>${ep?'No breakfast, pickup or drop':'Breakfast + airport or Haddo Jetty pickup and drop'}</p></div>
   <div class="plan-price"><strong>${money(quote.total_paise)}</strong>
   ${bookable?`<button type="button" class="button small${ep?' secondary':''}" data-select="${r.id}" data-plan="${ep?'ep':'cp'}" aria-label="Select ${esc(r.name)} · ${ep?'Room only':'Standard'}">Select →</button>`:''}</div>
